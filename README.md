@@ -23,6 +23,12 @@
   <a href="#caveats">Caveats</a>
 </p>
 
+<p align="center">
+  <img src="examples/deep-research-live/docs/deep-research.png" alt="Deep Research Live — graph and phase rail built live from real agent-spawn events" width="100%">
+  <br>
+  <em><a href="examples/deep-research-live/">Deep Research Live</a> — the orchestrator authors a workflow at runtime; the graph and phase rail are drawn live from real agent-spawn events.</em>
+</p>
+
 ---
 
 ## What It Is
@@ -151,9 +157,7 @@ The middleware appends the guidance, the model decides to call `run_workflow`, t
 
 ## Live Demo — Deep Research
 
-A full browser demo lives in **[`examples/deep-research-live/`](examples/deep-research-live/)**: you type a research question, a real **orchestrator agent** authors a workflow script, **leaf agents** run live **DuckDuckGo** searches, and a graph is drawn **live from real agent-spawn events** while a cited markdown report streams back. It runs in a keyless `fake` mode (canned script, fully offline) or a real `anthropic` mode (Claude + live web search).
-
-![Deep Research Live — graph and phase rail built live from real agent-spawn events](examples/deep-research-live/docs/deep-research.png)
+A full browser demo lives in **[`examples/deep-research-live/`](examples/deep-research-live/)** (screenshot above): you type a research question, a real **orchestrator agent** authors a workflow script, **leaf agents** run live **DuckDuckGo** searches, and a graph is drawn **live from real agent-spawn events** while a cited markdown report streams back. It runs in a keyless `fake` mode (canned script, fully offline) or a real `anthropic` mode (Claude + live web search).
 
 ```bash
 cd examples/deep-research-live
