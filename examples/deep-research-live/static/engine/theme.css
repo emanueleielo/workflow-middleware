@@ -1,0 +1,204 @@
+/* ============================================================================
+   deep_research — shared theme tokens + common overlay components
+   ============================================================================ */
+@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;700&family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,500;1,6..72,400;1,6..72,500&family=Space+Grotesk:wght@400;500;700&display=swap');
+
+:root {
+  --bg:        #14110f;
+  --bg-1:      #181410;
+  --bg-2:      #211c18;
+  --bg-3:      #2a231d;
+  --line:      rgba(255, 240, 228, 0.09);
+  --line-2:    rgba(255, 240, 228, 0.16);
+  --text:      #ece6df;
+  --muted:     #968b80;
+  --faint:     #6a615a;
+  --faintest:  #4a433d;
+  --accent:    #e08a6a;
+  --accent-2:  #eba483;
+  --accent-dim: rgba(224, 138, 106, 0.16);
+  --accent-line: rgba(224, 138, 106, 0.45);
+  --good:      #8fae8f;
+
+  --mono: 'JetBrains Mono', ui-monospace, monospace;
+  --serif: 'Newsreader', Georgia, serif;
+  --display: 'Space Grotesk', sans-serif;
+
+  --r: 14px;
+  --ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--mono);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::selection { background: var(--accent-dim); color: var(--accent-2); }
+
+/* scrollbars */
+*::-webkit-scrollbar { width: 9px; height: 9px; }
+*::-webkit-scrollbar-thumb { background: var(--line-2); border-radius: 8px; }
+*::-webkit-scrollbar-track { background: transparent; }
+
+/* --- wordmark --- */
+.wordmark {
+  font-family: var(--mono);
+  font-weight: 500;
+  letter-spacing: -0.01em;
+  color: var(--text);
+}
+
+/* --- question (editorial) --- */
+.q-serif {
+  font-family: var(--serif);
+  font-style: italic;
+  line-height: 1.42;
+  color: var(--text);
+}
+
+/* --- run button --- */
+.run-btn {
+  font-family: var(--mono);
+  font-weight: 500;
+  font-size: 15px;
+  color: #2a1c14;
+  background: var(--accent);
+  border: none;
+  border-radius: 11px;
+  padding: 13px 22px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  white-space: nowrap;
+  transition: filter .2s var(--ease), transform .15s var(--ease), background .3s;
+}
+.run-btn:hover { filter: brightness(1.06); }
+.run-btn:active { transform: translateY(1px); }
+.run-btn .dot {
+  width: 7px; height: 7px; border-radius: 50%; background: #2a1c14;
+  animation: blink 1.1s steps(2, jump-none) infinite;
+}
+@keyframes blink { 50% { opacity: 0.25; } }
+
+/* --- chips --- */
+.chip {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 5px 11px;
+  white-space: nowrap;
+}
+.chip-accent { color: var(--accent-2); border-color: var(--accent-line); }
+
+/* --- text link --- */
+.tlink {
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--muted);
+  cursor: pointer;
+  position: relative;
+  padding-bottom: 4px;
+  background: none; border: none;
+  white-space: nowrap;
+  transition: color .2s;
+}
+.tlink::after {
+  content: ''; position: absolute; left: 0; right: 0; bottom: 0; height: 1px;
+  background: var(--line-2); transition: background .2s, transform .3s var(--ease);
+  transform-origin: left;
+}
+.tlink:hover { color: var(--text); }
+.tlink:hover::after { background: var(--accent); }
+
+.eyebrow {
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--faint);
+}
+
+/* ============================================================================
+   Overlays — report & script. Shared across variants.
+   ============================================================================ */
+.overlay {
+  position: absolute; inset: 0; z-index: 60;
+  background: rgba(12, 10, 9, 0.86);
+  backdrop-filter: blur(14px);
+  opacity: 0; pointer-events: none;
+  transition: opacity .42s var(--ease);
+}
+.overlay.show { opacity: 1; pointer-events: auto; }
+.overlay-scroll { position: absolute; inset: 0; overflow-y: auto; }
+.overlay-close {
+  position: fixed; top: 26px; right: 30px; z-index: 5;
+  font-family: var(--mono); font-size: 13px; color: var(--muted);
+  border: 1px solid var(--line-2); border-radius: 999px;
+  padding: 9px 18px; cursor: pointer; background: rgba(20,17,15,0.7);
+  transition: color .2s, border-color .2s;
+}
+.overlay-close:hover { color: var(--text); border-color: var(--accent-line); }
+
+/* report */
+.report {
+  max-width: 760px; margin: 0 auto; padding: 110px 32px 140px;
+}
+.report h1 {
+  font-family: var(--display); font-weight: 500; font-size: 15px;
+  letter-spacing: 0.16em; text-transform: uppercase; color: var(--faint);
+  margin: 0 0 26px;
+}
+.report .doc-title {
+  font-family: var(--display); font-weight: 500; font-size: clamp(30px, 4vw, 46px);
+  line-height: 1.08; letter-spacing: -0.02em; color: var(--text); margin: 0 0 48px;
+}
+.report h2 {
+  font-family: var(--mono); font-weight: 500; font-size: 13px;
+  letter-spacing: 0.16em; text-transform: uppercase; color: var(--accent-2);
+  margin: 46px 0 18px;
+}
+.report p {
+  font-family: var(--serif); font-size: 20px; line-height: 1.62;
+  color: var(--text); margin: 0 0 20px; text-wrap: pretty;
+}
+.report p strong { font-weight: 600; }
+.report .cite {
+  font-family: var(--mono); font-size: 0.62em; color: var(--accent);
+  vertical-align: super; padding: 0 1px; margin-left: 2px;
+}
+.report .sources { margin-top: 60px; border-top: 1px solid var(--line); padding-top: 28px; }
+.report .sources .src {
+  display: grid; grid-template-columns: 26px 1fr; gap: 12px;
+  font-family: var(--mono); font-size: 13px; color: var(--muted);
+  padding: 9px 0; border-bottom: 1px solid var(--line);
+  align-items: baseline;
+}
+.report .sources .src .n { color: var(--accent); }
+.report .sources .src .u { color: var(--faint); }
+
+/* script */
+.script-wrap { max-width: 860px; margin: 0 auto; padding: 96px 32px 120px; }
+.script-wrap .script-head {
+  font-family: var(--mono); font-size: 13px; letter-spacing: 0.04em;
+  color: var(--muted); margin-bottom: 30px;
+}
+pre.script {
+  font-family: var(--mono); font-size: 14px; line-height: 1.62;
+  color: var(--text); white-space: pre-wrap; margin: 0;
+}
+pre.script .kw { color: var(--accent); }
+pre.script .str { color: #b9c9a8; }
+pre.script .com { color: var(--faint); }
+pre.script .fn { color: var(--accent-2); }
+
+/* fade-in util */
+@keyframes fadeUp { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }

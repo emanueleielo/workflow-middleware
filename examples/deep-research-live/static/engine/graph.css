@@ -1,0 +1,105 @@
+/* ============================================================================
+   deep_research — GraphView visual styles
+   ============================================================================ */
+.graph-svg { width: 100%; height: 100%; display: block; overflow: visible; }
+
+/* ---- edges ---- */
+.edge .ebase {
+  stroke: rgba(255, 240, 228, 0.13);
+  stroke-width: 1;
+  transition: stroke .3s, stroke-width .3s, opacity .3s;
+  vector-effect: non-scaling-stroke;
+}
+.edge.active .ebase { stroke: var(--accent-line); stroke-width: 1.4; }
+.edge.hi .ebase { stroke: rgba(255, 240, 228, 0.34); }
+.edge.dim .ebase { stroke: rgba(255, 240, 228, 0.05); }
+.edge .espark {
+  fill: var(--accent-2);
+  filter: drop-shadow(0 0 4px var(--accent));
+  offset-distance: 0%;
+  animation: travel 1.5s linear infinite;
+}
+@keyframes travel { from { offset-distance: 0%; } to { offset-distance: 100%; } }
+
+/* ---- nodes ---- */
+.gnode { transition: opacity .35s var(--ease); }
+.gnode.dim { opacity: 0.32 !important; }
+
+.gnode .ring {
+  fill: rgba(20, 17, 15, 0.6);
+  stroke: rgba(255, 240, 228, 0.22);
+  stroke-width: 1;
+  vector-effect: non-scaling-stroke;
+  transition: stroke .3s, fill .3s;
+}
+.gnode .core {
+  fill: var(--faint);
+  transition: fill .3s, r .3s;
+}
+.gnode .form {
+  fill: none; stroke: var(--accent); stroke-width: 1.2;
+  stroke-dasharray: 3 5; opacity: 0;
+  vector-effect: non-scaling-stroke;
+  transform-box: fill-box; transform-origin: center;
+}
+.gnode .pulse {
+  fill: none; stroke: var(--accent); stroke-width: 1.2;
+  opacity: 0; vector-effect: non-scaling-stroke;
+  transform-box: fill-box; transform-origin: center;
+}
+
+/* forming */
+.gnode[data-status="forming"] .form { opacity: 0.9; animation: spin 3s linear infinite; }
+.gnode[data-status="forming"] .ring { stroke: var(--accent-line); }
+.gnode[data-status="forming"] .core { fill: var(--accent); }
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* active — breathing pulse rings */
+.gnode[data-status="active"] .ring { stroke: var(--accent); fill: rgba(224,138,106,0.07); }
+.gnode[data-status="active"] .core { fill: var(--accent-2); }
+.gnode[data-status="active"] .form { opacity: 0.55; animation: spin 4s linear infinite; }
+.gnode[data-status="active"] .p1 { opacity: 1; animation: ping 1.8s var(--ease) infinite; }
+.gnode[data-status="active"] .p2 { opacity: 1; animation: ping 1.8s var(--ease) infinite .9s; }
+@keyframes ping {
+  0%   { transform: scale(1);   opacity: 0.5; }
+  70%  { transform: scale(2.1); opacity: 0; }
+  100% { transform: scale(2.1); opacity: 0; }
+}
+
+/* done */
+.gnode[data-status="done"] .ring { stroke: rgba(255, 240, 228, 0.20); }
+.gnode[data-status="done"] .core { fill: var(--accent); }
+.gnode[data-status="done"][data-kind="search"] .core { fill: var(--muted); }
+
+/* anchors larger emphasis */
+.gnode[data-kind="scope"] .ring,
+.gnode[data-kind="verify"] .ring,
+.gnode[data-kind="synthesize"] .ring,
+.gnode[data-kind="anchor"] .ring { stroke-width: 1.2; }
+/* a phase's sole agent keeps the accent core when done (it's an anchor, not a
+   fan-out leaf) — only multi-agent "search" leaves dim to muted. */
+.gnode[data-status="done"][data-kind="anchor"] .core { fill: var(--accent); }
+
+/* hovered / selected */
+.gnode.hovered .ring { stroke: var(--accent); }
+.gnode.selected .ring { stroke: var(--accent-2); stroke-width: 2; fill: rgba(224,138,106,0.12); }
+.gnode.selected .core { fill: var(--accent-2); }
+
+/* labels */
+.gnode .label {
+  font-family: var(--mono); font-size: 11px; fill: var(--text);
+  letter-spacing: 0.01em; transition: opacity .25s; pointer-events: none;
+}
+.gnode[data-kind="scope"] .label,
+.gnode[data-kind="verify"] .label,
+.gnode[data-kind="synthesize"] .label,
+.gnode[data-kind="anchor"] .label { fill: var(--text); font-weight: 500; }
+.gnode .sublabel {
+  font-family: var(--mono); font-size: 8.5px; fill: var(--faint);
+  letter-spacing: 0.02em; transition: opacity .25s; pointer-events: none;
+}
+.gnode .tok {
+  font-family: var(--mono); font-size: 10px; fill: var(--accent-2);
+  letter-spacing: 0.02em; transition: opacity .25s; pointer-events: none;
+}
+.gnode.hovered .label, .gnode.selected .label { fill: var(--accent-2); }

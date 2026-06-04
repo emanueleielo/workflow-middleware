@@ -1,0 +1,225 @@
+"""Tests for workflow_middleware.executor resume / memoized replay.
+
+Exercises the LangGraph Functional API memoization contract: a leaf call that
+completed before an ``interrupt()`` is *replayed from the checkpoint* on resume
+rather than re-executed. We measure this with a counting backend that wraps
+:class:`~workflow_middleware.leaves.FakeLeafBackend` and asserts the second
+(resumed) run on the SAME ``thread_id`` does NOT re-run the already-completed
+leaf -- only the leaf that ran after the interrupt executes fresh.
+
+Per the build blueprint (§6/§7), Functional-API memoization is across
+``interrupt -> resume`` *within a thread*, not across independent re-invokes of
+a finished thread. If Verify forced the asyncio fallback engine,
+``executor.RESUME_SUPPORTED`` is ``False`` and every test here skips with a
+clear reason referencing the fallback -- the suite stays green and never
+asserts resume semantics the fallback cannot provide.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import pytest
+
+from workflow_middleware import executor
+from workflow_middleware.config import WorkflowConfig
+from workflow_middleware.executor import run_workflow_script
+from workflow_middleware.leaves import FakeLeafBackend, LeafResult
+
+# Skip the whole module on the asyncio fallback engine: resume is a TODO there
+# (see executor.RESUME_SUPPORTED + the loud RuntimeWarning at import).
+pytestmark = pytest.mark.skipif(
+    not getattr(executor, "RESUME_SUPPORTED", False),
+    reason="asyncio fallback engine — resume is TODO (executor.RESUME_SUPPORTED is False)",
+)
+
+
+# ---------------------------------------------------------------------------
+# Helpers: a counting backend that records every leaf invocation
+# ---------------------------------------------------------------------------
+
+
+class CountingFakeLeafBackend:
+    """Wraps :class:`FakeLeafBackend` and counts every real ``run`` call.
+
+    A replay from the checkpoint never reaches the backend, so ``calls`` rises
+    only for leaves that actually execute. Deterministic: delegates to the
+    offline :class:`FakeLeafBackend` so no model / keys / network is touched.
+    """
+
+    def __init__(self) -> None:
+        self._inner = FakeLeafBackend()
+        self.calls: int = 0
+        self.prompts: list[str] = []
+
+    async def run(
+        self,
+        prompt: str,
+        *,
+        schema: Any | None = None,
+        agent_type: str | None = None,
+        label: str | None = None,
+    ) -> LeafResult:
+        """Count the call, record the prompt, then delegate to the fake backend."""
+        self.calls += 1
+        self.prompts.append(prompt)
+        return await self._inner.run(
+            prompt,
+            schema=schema,
+            agent_type=agent_type,
+            label=label,
+        )
+
+
+# A script that spawns two leaves with an ``interrupt()`` wedged between them.
+# Leaf 1 completes and is checkpointed; the bare ``interrupt(...)`` (a builtin
+# the executor injects from langgraph) pauses the run. On resume with the SAME
+# thread_id, leaf 1 is replayed from the checkpoint (NOT re-run) and only leaf 2
+# executes for real.
+_SCRIPT_WITH_INTERRUPT = '''\
+meta = {
+    "name": "resume-two-leaves",
+    "description": "Run one leaf, pause on interrupt, then run the second leaf",
+}
+
+async def main():
+    phase("Two leaves with a pause between them")
+    first = await agent("first leaf", label="first")
+    interrupt("pause before the second leaf")
+    second = await agent("second leaf", label="second")
+    return {"first": first, "second": second}
+'''
+
+# A script that spawns two leaves back-to-back with no interrupt. Used for the
+# "completed-thread re-invoke" expectation note: a finished thread that is
+# re-invoked on the same id re-runs from the top (memoization is interrupt->
+# resume within a thread, not re-invoke of a finished thread).
+_SCRIPT_TWO_LEAVES = '''\
+meta = {
+    "name": "two-leaves",
+    "description": "Run two leaves back to back, no interrupt",
+}
+
+async def main():
+    a = await agent("leaf a", label="a")
+    b = await agent("leaf b", label="b")
+    return {"a": a, "b": b}
+'''
+
+
+# ---------------------------------------------------------------------------
+# Resume / memoized replay
+# ---------------------------------------------------------------------------
+
+
+class TestResume:
+    """Interrupt -> resume on the same thread replays completed leaves."""
+
+    async def test_completed_leaf_is_replayed_not_reexecuted(self) -> None:
+        """The leaf that ran before ``interrupt()`` is NOT re-run on resume.
+
+        Run 1 executes leaf 1 then hits the interrupt (1 real backend call).
+        Resuming on the SAME thread_id replays leaf 1 from the checkpoint and
+        runs only leaf 2 -- so exactly one *new* backend call is observed, not
+        two. The total across both runs is 2 (one per distinct leaf), proving
+        leaf 1 was cached rather than re-executed.
+        """
+        backend = CountingFakeLeafBackend()
+        config = WorkflowConfig()
+        thread_id = "resume-test-1"
+
+        # Run 1: executes leaf 1, then pauses at interrupt().
+        result1, _summary1 = await run_workflow_script(
+            _SCRIPT_WITH_INTERRUPT,
+            args=None,
+            backend=backend,
+            config=config,
+            thread_id=thread_id,
+        )
+        calls_after_first_run = backend.calls
+        assert calls_after_first_run == 1, (
+            "first run should execute exactly one leaf before the interrupt, "
+            f"got {calls_after_first_run}"
+        )
+
+        # Run 2 (resume): same thread_id. Leaf 1 is replayed from the
+        # checkpoint (no backend call); only leaf 2 runs for real.
+        result2, _summary2 = await run_workflow_script(
+            _SCRIPT_WITH_INTERRUPT,
+            args=None,
+            backend=backend,
+            config=config,
+            thread_id=thread_id,
+        )
+        new_calls = backend.calls - calls_after_first_run
+        assert new_calls == 1, (
+            "resume must replay the completed leaf from the checkpoint and run "
+            f"only the post-interrupt leaf, expected 1 new call but saw {new_calls}"
+        )
+
+        # Total distinct leaf executions across both runs is 2, never 4: leaf 1
+        # was cached on resume rather than re-executed.
+        assert backend.calls == 2
+        # The replayed prompt was the first leaf only once -- not twice.
+        assert backend.prompts.count("first leaf") == 1
+        assert backend.prompts.count("second leaf") == 1
+
+    async def test_resume_returns_the_completed_result(self) -> None:
+        """After resume, ``main()`` returns the full result with both leaves.
+
+        Even though leaf 1 was replayed from the checkpoint, its value flows
+        into the final result exactly as if it had been recomputed.
+        """
+        backend = CountingFakeLeafBackend()
+        config = WorkflowConfig()
+        thread_id = "resume-test-2"
+
+        # First run pauses at the interrupt; resume completes the run.
+        await run_workflow_script(
+            _SCRIPT_WITH_INTERRUPT,
+            args=None,
+            backend=backend,
+            config=config,
+            thread_id=thread_id,
+        )
+        result, _summary = await run_workflow_script(
+            _SCRIPT_WITH_INTERRUPT,
+            args=None,
+            backend=backend,
+            config=config,
+            thread_id=thread_id,
+        )
+
+        assert isinstance(result, dict)
+        assert result["first"] == "[leaf] first leaf"
+        assert result["second"] == "[leaf] second leaf"
+
+    async def test_distinct_threads_do_not_share_the_checkpoint(self) -> None:
+        """A different ``thread_id`` gets its own checkpoint -- no cross-replay.
+
+        Running the same interrupting script under a fresh thread_id must
+        execute its own leaf 1 from scratch (the first run's checkpoint is keyed
+        by the other thread_id), so the backend sees a brand-new call.
+        """
+        backend = CountingFakeLeafBackend()
+        config = WorkflowConfig()
+
+        await run_workflow_script(
+            _SCRIPT_WITH_INTERRUPT,
+            args=None,
+            backend=backend,
+            config=config,
+            thread_id="thread-A",
+        )
+        calls_after_a = backend.calls
+        assert calls_after_a == 1
+
+        await run_workflow_script(
+            _SCRIPT_WITH_INTERRUPT,
+            args=None,
+            backend=backend,
+            config=config,
+            thread_id="thread-B",
+        )
+        # thread-B has no prior checkpoint: its leaf 1 runs for real.
+        assert backend.calls - calls_after_a == 1
