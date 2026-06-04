@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import Any
 
 import pytest
+from pydantic import BaseModel
 
 from workflow_middleware import executor
 from workflow_middleware.config import WorkflowConfig
@@ -253,3 +254,91 @@ def test_checkpointer_registry_is_bounded() -> None:
     finally:
         executor._CHECKPOINTERS.clear()
         executor._CHECKPOINTERS.update(saved)
+
+
+# ---------------------------------------------------------------------------
+# A structured (schema=) leaf survives the checkpoint round-trip on resume
+# ---------------------------------------------------------------------------
+
+
+class _Finding(BaseModel):
+    """Tiny structured-output model that must round-trip through the checkpoint."""
+
+    title: str
+    sev: int
+
+
+class _StructuredBackend:
+    """Returns a pydantic ``structured`` for schema'd leaves; counts real runs."""
+
+    def __init__(self) -> None:
+        self.calls = 0
+
+    async def run(
+        self,
+        prompt: str,
+        *,
+        schema: Any | None = None,
+        agent_type: str | None = None,
+        label: str | None = None,
+    ) -> LeafResult:
+        self.calls += 1
+        if schema is not None:
+            return LeafResult(text="structured", structured=_Finding(title="alpha", sev=4), tokens=7)
+        return LeafResult(text=f"[leaf] {prompt}", structured=None, tokens=len(prompt))
+
+
+# The schema is passed via args (a script can't `import BaseModel` in the
+# sandbox); the structured leaf completes and is checkpointed BEFORE the
+# interrupt, so resume replays its LeafResult (pydantic `structured` and all)
+# from the langgraph msgpack checkpoint — exactly the serde path at risk.
+_SCRIPT_STRUCTURED_INTERRUPT = '''\
+meta = {
+    "name": "resume-structured",
+    "description": "A structured leaf, pause on interrupt, then a plain leaf",
+}
+
+async def main():
+    phase("structured then pause")
+    finding = await agent("classify", schema=args["schema"], label="finding")
+    interrupt("pause after the structured leaf")
+    await agent("second leaf", label="second")
+    return finding
+'''
+
+
+class TestResumeStructured:
+    """A `schema=` leaf's structured result must survive interrupt -> resume."""
+
+    async def test_structured_leaf_round_trips_through_checkpoint(self) -> None:
+        backend = _StructuredBackend()
+        config = WorkflowConfig()
+        thread_id = "resume-structured-1"
+        args = {"schema": _Finding}
+
+        # Run 1: the structured leaf runs, then the script pauses at interrupt().
+        _r1, _s1 = await run_workflow_script(
+            _SCRIPT_STRUCTURED_INTERRUPT,
+            args=args,
+            backend=backend,
+            config=config,
+            thread_id=thread_id,
+        )
+        assert backend.calls == 1
+
+        # Run 2 (resume): the structured leaf is replayed from the checkpoint
+        # (no new backend call), the second leaf runs, main() returns the
+        # structured finding restored from the checkpoint.
+        r2, _s2 = await run_workflow_script(
+            _SCRIPT_STRUCTURED_INTERRUPT,
+            args=args,
+            backend=backend,
+            config=config,
+            thread_id=thread_id,
+        )
+        assert backend.calls == 2, "structured leaf must be replayed, not re-run"
+
+        # The values survived the msgpack round-trip (tolerate model-or-dict).
+        title = r2.title if isinstance(r2, _Finding) else r2["title"]
+        sev = r2.sev if isinstance(r2, _Finding) else r2["sev"]
+        assert (title, sev) == ("alpha", 4)

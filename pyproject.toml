@@ -30,7 +30,11 @@ classifiers = [
 dependencies = [
     "langchain>=1.2",
     "langchain-core>=0.3",
-    "langgraph>=0.4",
+    # Upper-bounded: LeafResult (with a pydantic `structured`) crosses the
+    # langgraph @task/@entrypoint checkpoint boundary; a major bump is the
+    # likely place its msgpack serde turns the current deprecation into a hard
+    # error. Tested on 1.x — cap the major so resume can't break silently.
+    "langgraph>=1.0,<2",
     "pydantic>=2",
 ]
 
