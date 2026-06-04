@@ -1,4 +1,4 @@
-"""Workflow Middleware for DeepAgents.
+"""Workflow Middleware for LangChain.
 
 Turn any LangChain ``create_agent`` into a multi-agent workflow orchestrator
 (a Python port of Claude Code's Workflow tool). The orchestrator model writes a

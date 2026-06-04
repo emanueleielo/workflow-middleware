@@ -13,7 +13,7 @@ authors = [
     { name = "Emanuele Ielo", email = "emanuele@oraion.com" },
 ]
 keywords = [
-    "llm", "workflow", "orchestration", "multi-agent", "deepagents", "langchain", "langgraph",
+    "llm", "workflow", "orchestration", "multi-agent", "langchain", "langgraph",
     "middleware", "claude", "agent", "cost-optimization",
 ]
 classifiers = [
@@ -35,7 +35,6 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-deepagents = ["deepagents>=0.1"]
 anthropic = ["langchain-anthropic>=1.4"]
 dev = [
     "pytest>=8",
@@ -56,6 +55,9 @@ packages = ["workflow_middleware"]
 [tool.ruff]
 target-version = "py311"
 line-length = 120
+# The demo under examples/ is illustrative app code (its own compact style),
+# not held to the library's lint conventions.
+extend-exclude = ["examples"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "W", "UP", "B", "SIM"]

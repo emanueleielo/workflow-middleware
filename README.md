@@ -4,13 +4,13 @@
   <br>
 </h1>
 
-<h3 align="center">Claude Code's Workflow tool as a drop-in LangChain / DeepAgents middleware.</h3>
+<h3 align="center">Claude Code's Workflow tool as a drop-in LangChain middleware.</h3>
 
 <p align="center">
   <a href="https://pypi.org/project/workflow-middleware"><img src="https://img.shields.io/pypi/v/workflow-middleware?style=flat-square&color=blue" alt="PyPI"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue?style=flat-square" alt="License"></a>
   <a href="https://www.python.org/"><img src="https://img.shields.io/badge/python-3.11+-3776AB?style=flat-square&logo=python&logoColor=white" alt="Python"></a>
-  <a href="https://github.com/langchain-ai/deepagents"><img src="https://img.shields.io/badge/DeepAgents-compatible-4B32C3?style=flat-square" alt="DeepAgents"></a>
+  <a href="https://github.com/langchain-ai/langchain"><img src="https://img.shields.io/badge/LangChain-middleware-1C3C3C?style=flat-square" alt="LangChain"></a>
 </p>
 
 <p align="center">
@@ -307,7 +307,7 @@ workflow_middleware/
 
 ```bash
 # Install with dev dependencies
-pip install -e ".[dev,deepagents,anthropic]"
+pip install -e ".[dev,anthropic]"
 
 # Run tests
 pytest

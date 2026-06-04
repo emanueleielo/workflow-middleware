@@ -14,7 +14,7 @@ multi-agent workflow orchestrator. It does two things:
   :class:`WorkflowConfig`).
 
 Leaf agents inherit the orchestrator's tools and model by default
-(deepagents idiom): at tool-call time the backend is built from the live
+(subagent idiom): at tool-call time the backend is built from the live
 request's model + tools so each leaf is a ``create_agent`` that inherits
 them. Optional named subagents (an ``agent_type`` roster) can be supplied.
 
@@ -184,8 +184,8 @@ class WorkflowMiddleware(AgentMiddleware):
     ) -> SystemMessage:
         """Append text to a system message (local implementation).
 
-        Mirrors ``deepagents.middleware._utils.append_to_system_message``
-        but avoids the import dependency so the package works standalone.
+        A small local helper to append guidance to the system message,
+        with no external dependency so the package works standalone.
         """
         new_content: list[ContentBlock] = (
             list(system_message.content_blocks) if system_message else []
@@ -242,7 +242,7 @@ class WorkflowMiddleware(AgentMiddleware):
         Uses the explicitly-supplied backend when present; otherwise builds a
         :class:`LangChainLeafBackend` from the live request (or the last request
         captured in ``wrap_model_call``) so leaves inherit the orchestrator's
-        model and tools (deepagents idiom). Named subagents, when configured,
+        model and tools (subagent idiom). Named subagents, when configured,
         are passed through as the backend's ``named_subagents``.
         """
         if self._backend is not None:

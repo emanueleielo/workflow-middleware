@@ -284,7 +284,7 @@ The core. `async def run_research(question: str, settings, send) -> None` where
   middleware=[WorkflowMiddleware(WorkflowConfig(max_concurrency=settings.max_parallel,
   include_patterns=True), event_sink=event_sink)])`. (Passing the instance means leaves
   inherit the SAME model object + `web_search` tool via the middleware's per-request
-  backend — that is the deepagents inheritance idiom.) Then
+  backend — that is the subagent inheritance idiom.) Then
   `await orch.ainvoke({"messages":[HumanMessage(content=f"Research question: {question}")]})`.
   (Leaves inherit model + `web_search` via the middleware's per-request backend.)
 - `fake` mode: `await run_workflow_script(CANNED_SCRIPT, args={"question": question},

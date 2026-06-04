@@ -6,7 +6,7 @@ Defines the :class:`LeafBackend` protocol, :class:`FakeLeafBackend`
 orchestrator's tools + model; ``schema`` -> ``response_format`` ->
 ``structured_response``; aggregates ``usage_metadata``).
 
-Mirrors the deepagents subagent invoke / extract-final-message pattern:
+Follows the standard subagent invoke / extract-final-message pattern:
 build an isolated child state ``{"messages": [HumanMessage(...)]}``, ``ainvoke``
 the runnable, read ``result["structured_response"]`` when a schema was passed,
 otherwise ``result["messages"][-1].text.rstrip()``, and sum
@@ -159,12 +159,12 @@ class LangChainLeafBackend:
     """Real backend: a ``create_agent`` leaf that INHERITS orchestrator state.
 
     Builds a leaf via ``create_agent`` that inherits the orchestrator's tools
-    and model (deepagents ``.get(key, default)`` idiom for named subagents),
-    appends ``LEAF_PROMPT_ADDENDUM`` to the inherited system prompt, passes
+    and model (a ``.get(key, default)`` idiom for named subagents), appends
+    ``LEAF_PROMPT_ADDENDUM`` to the inherited system prompt, passes
     ``response_format=schema`` when a schema is given and reads
-    ``result["structured_response"]`` (we explicitly do NOT exclude it the way
-    deepagents does), extracts ``result["messages"][-1].text.rstrip()``
-    otherwise, and aggregates ``usage_metadata["total_tokens"]``.
+    ``result["structured_response"]``, extracts
+    ``result["messages"][-1].text.rstrip()`` otherwise, and aggregates
+    ``usage_metadata["total_tokens"]``.
     """
 
     def __init__(
@@ -185,7 +185,7 @@ class LangChainLeafBackend:
                 addendum is appended to it). ``None`` => addendum only.
             named_subagents: ``agent_type -> {"model"?, "tools"?,
                 "system_prompt"?}``. Omitted keys inherit from the defaults
-                above (the deepagents ``spec.get(key, default)`` idiom).
+                above (the ``spec.get(key, default)`` idiom).
             leaf_prompt_addendum: Text appended to every leaf's system prompt.
                 Defaults to :data:`LEAF_PROMPT_ADDENDUM`.
         """

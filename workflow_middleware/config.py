@@ -39,7 +39,7 @@ class WorkflowConfig:
 
     # --- Leaf model ---
     leaf_model: str | BaseChatModel | None = None
-    """Model for leaf agents. None => inherit the orchestrator's model (deepagents default)."""
+    """Model for leaf agents. None => inherit the orchestrator's model (subagent default)."""
 
     # --- Concurrency ---
     max_concurrency: int | None = None

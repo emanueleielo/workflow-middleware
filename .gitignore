@@ -24,3 +24,8 @@ local_settings.py
 .idea/
 .vscode/
 .DS_Store
+
+# Scratch backups
+*.bak
+.bak-*/
+*.pre-*.bak
