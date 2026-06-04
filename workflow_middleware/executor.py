@@ -105,7 +105,31 @@ except Exception as _import_error:  # pragma: no cover - fallback safety net
 # thread_id so an interrupted run can resume from its checkpoint -- creating a
 # fresh saver per call would lose the prefix and re-run from the top. Keyed by
 # thread_id so distinct threads never share a checkpoint.
+#
+# BOUNDED to avoid an unbounded memory leak: a long-lived process with a unique
+# thread_id per run would otherwise accumulate one InMemorySaver forever. The
+# dict is insertion-ordered, so once it exceeds _MAX_CHECKPOINTERS we evict the
+# OLDEST entries (LRU-ish). Eviction only loses the ability to resume a very old
+# interrupted run -- recent runs (the only realistic resume targets) are kept.
 _CHECKPOINTERS: dict[str, Any] = {}
+_MAX_CHECKPOINTERS = 256
+
+
+def _get_checkpointer(thread_id: str) -> Any:
+    """Return (creating if needed) the bounded per-thread checkpointer.
+
+    Evicts the oldest entries once the registry exceeds ``_MAX_CHECKPOINTERS``
+    so a process that runs forever with unique thread ids cannot leak memory.
+    """
+    saver = _CHECKPOINTERS.get(thread_id)
+    if saver is not None:
+        return saver
+    while len(_CHECKPOINTERS) >= _MAX_CHECKPOINTERS:
+        # Drop the oldest inserted thread (insertion-ordered dict).
+        _CHECKPOINTERS.pop(next(iter(_CHECKPOINTERS)))
+    saver = InMemorySaver()
+    _CHECKPOINTERS[thread_id] = saver
+    return saver
 
 
 # ---------------------------------------------------------------------------
@@ -251,30 +275,34 @@ class SecurityError(ScriptError):
 
 
 def _reject_introspection(script: str) -> None:
-    """Reject scripts that reach for dunder attributes or names.
+    """Reject scripts that reach for private/dunder attributes or dunder names.
 
     The reduced ``__builtins__`` removes the dynamic escape primitives
     (``getattr``/``setattr``/``type``/``__import__``...), but raw attribute
     bytecode is always available, so a script could still walk
     ``().__class__.__bases__[0].__subclasses__()`` to recover ``os`` /
     ``__builtins__``. This static pass closes that hole: it rejects ANY
-    attribute access or bare name whose identifier starts with ``__`` (the
-    entire introspection chain — ``__class__``, ``__bases__``, ``__mro__``,
-    ``__subclasses__``, ``__globals__``, ``__builtins__``, ``__import__``,
-    ``__code__``, ``__init__`` ...). Dunders inside string/byte literals (e.g. a
-    prompt mentioning ``__init__``) are untouched — only real attribute/name
-    nodes are inspected.
+    attribute access whose name starts with ``_`` — both the introspection chain
+    (``__class__``, ``__bases__``, ``__mro__``, ``__subclasses__``,
+    ``__globals__``, ``__builtins__``, ``__code__`` ...) AND single-underscore
+    "private" attributes of the INJECTED objects (e.g. mutating the live budget
+    via ``budget._total`` / ``budget._add(...)`` to defeat the token ceiling).
+    The injected primitives' public API has no leading-underscore members, so
+    legitimate scripts are unaffected. Bare names that are dunders
+    (``__builtins__``, ``__import__``) are rejected too. Underscores inside
+    string/byte literals (e.g. a prompt mentioning ``__init__``) are untouched —
+    only real attribute/name nodes are inspected.
 
     Together with the absent dynamic builtins this turns the guard from
-    "advisory" into a genuine barrier against the common breakout chains. It is
-    still NOT a substitute for the OS sandbox against, e.g., resource exhaustion
-    — but it removes the trivial one-liner escapes.
+    "advisory" into a genuine barrier against the common breakout chains and the
+    injected-object-mutation bypass. It is still NOT a substitute for the OS
+    sandbox against resource exhaustion — but it removes the trivial escapes.
 
     Args:
         script: The full orchestration script source.
 
     Raises:
-        SecurityError: On the first dunder attribute or dunder name reference.
+        SecurityError: On the first private/dunder attribute or dunder name.
         ScriptError: If the script does not parse.
     """
     try:
@@ -283,11 +311,12 @@ def _reject_introspection(script: str) -> None:
         raise ScriptError(f"workflow script failed to parse: {exc}") from exc
 
     for node in ast.walk(tree):
-        if isinstance(node, ast.Attribute) and node.attr.startswith("__"):
+        if isinstance(node, ast.Attribute) and node.attr.startswith("_"):
             raise SecurityError(
-                f"dunder attribute access `.{node.attr}` is forbidden in workflow "
-                f"scripts (it is the classic sandbox-escape vector). Use the "
-                f"injected primitives instead."
+                f"private/dunder attribute access `.{node.attr}` is forbidden in "
+                f"workflow scripts (it is the classic sandbox-escape vector and "
+                f"lets a script mutate injected objects like `budget`). Use the "
+                f"injected primitives' public API instead."
             )
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise SecurityError(
@@ -631,7 +660,7 @@ async def _run_main(main: Callable[[], Awaitable[Any]], thread_id: str) -> Any:
     if RESUME_SUPPORTED:
         # Reuse (or create) the saver for this thread_id so its checkpoint
         # survives across separate run_workflow_script calls -> resume works.
-        checkpointer = _CHECKPOINTERS.setdefault(thread_id, InMemorySaver())
+        checkpointer = _get_checkpointer(thread_id)
 
         # langgraph @entrypoint is an Any decorator on this version, so
         # _main_entry is typed Any and its aget_state/ainvoke accept the plain

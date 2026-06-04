@@ -51,8 +51,6 @@ class Settings:
         max_parallel: Concurrency cap forwarded to ``WorkflowConfig``.
         host/port: uvicorn bind address.
         has_anthropic_key: Presence flag for ``ANTHROPIC_API_KEY`` (never the value).
-        langsmith_tracing: Presence/truthiness flag for ``LANGSMITH_TRACING``.
-        has_langsmith_key: Presence flag for ``LANGSMITH_API_KEY``.
     """
 
     mode: str
@@ -61,8 +59,6 @@ class Settings:
     host: str
     port: int
     has_anthropic_key: bool
-    langsmith_tracing: bool
-    has_langsmith_key: bool
 
 
 def load_settings() -> Settings:
@@ -74,8 +70,6 @@ def load_settings() -> Settings:
         host=_env("DEEP_RESEARCH_HOST", "127.0.0.1"),
         port=_env_int("DEEP_RESEARCH_PORT", 8000),
         has_anthropic_key=bool(os.environ.get("ANTHROPIC_API_KEY", "").strip()),
-        langsmith_tracing=_env("LANGSMITH_TRACING", "").lower() in {"1", "true", "yes", "on"},
-        has_langsmith_key=bool(os.environ.get("LANGSMITH_API_KEY", "").strip()),
     )
 
 

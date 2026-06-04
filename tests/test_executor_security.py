@@ -200,6 +200,27 @@ class TestIntrospectionGuard:
             with pytest.raises((NameError, _ForbiddenCall, ScriptError)):
                 await _run(script)
 
+    @pytest.mark.parametrize(
+        "expr",
+        [
+            "budget._total = None",          # disable the token ceiling
+            "budget._spent = 0",             # reset the spend counter
+            "budget._add(-999999)",          # poison the counter negative
+            "x = budget._total",             # read a private attr
+        ],
+    )
+    async def test_private_attr_mutation_rejected(self, expr: str) -> None:
+        # Single-underscore "private" attrs of injected objects (e.g. the live
+        # budget) must be unreachable, else a script defeats the hard token cap.
+        script = _script(f"{expr}\nreturn 1")
+        with pytest.raises(SecurityError):
+            await _run(script)
+
+    async def test_public_budget_api_is_allowed(self) -> None:
+        # The public budget surface (no leading underscore) must still work.
+        script = _script("t = budget.total\nr = budget.remaining()\ns = budget.spent()\nreturn s")
+        assert await _run(script) == 0
+
     async def test_dunder_inside_string_literal_is_allowed(self) -> None:
         # A prompt string mentioning a dunder must NOT trip the guard.
         script = _script('note = "call __init__ first"\nreturn note')

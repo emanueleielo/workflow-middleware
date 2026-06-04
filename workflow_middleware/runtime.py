@@ -154,8 +154,9 @@ class Runtime:
     ) -> LeafResult:
         """Default leaf runner: call the backend directly.
 
-        The executor replaces this via ``set_leaf_runner`` with its
-        ``@task``-wrapped call so each leaf is checkpointed/memoized.
+        The executor overrides ``self._leaf_runner`` with its ``@task``-wrapped
+        call so each leaf is checkpointed/memoized; this default is used when no
+        such runner is installed (e.g. the direct-``Runtime`` unit tests).
         """
         return await self._backend.run(
             prompt,
@@ -163,17 +164,6 @@ class Runtime:
             agent_type=agent_type,
             label=label,
         )
-
-    def set_leaf_runner(
-        self,
-        runner: Callable[..., Awaitable[LeafResult]],
-    ) -> None:
-        """Install the executor's leaf runner (the ``@task`` seam).
-
-        ``runner`` must accept ``(prompt, schema, agent_type, label)`` and return
-        an awaitable yielding a :class:`~workflow_middleware.leaves.LeafResult`.
-        """
-        self._leaf_runner = runner
 
     # --- progress event sink (optional, host-side streaming) ---
 

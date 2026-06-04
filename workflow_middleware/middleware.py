@@ -148,11 +148,6 @@ class WorkflowMiddleware(AgentMiddleware):
         # The single tool this middleware registers.
         self.tools: list[BaseTool] = [self._create_run_workflow_tool()]
 
-    @property
-    def config(self) -> WorkflowConfig:
-        """The active workflow configuration."""
-        return self._config
-
     # --- Subagent roster ---
 
     @staticmethod
@@ -242,8 +237,9 @@ class WorkflowMiddleware(AgentMiddleware):
         Uses the explicitly-supplied backend when present; otherwise builds a
         :class:`LangChainLeafBackend` from the live request (or the last request
         captured in ``wrap_model_call``) so leaves inherit the orchestrator's
-        model and tools (subagent idiom). Named subagents, when configured,
-        are passed through as the backend's ``named_subagents``.
+        model and tools (subagent idiom). ``config.leaf_model`` overrides the
+        inherited model when set (else leaves inherit ``request.model``). Named
+        subagents, when configured, are passed through as ``named_subagents``.
         """
         if self._backend is not None:
             return self._backend
@@ -255,10 +251,13 @@ class WorkflowMiddleware(AgentMiddleware):
                 "from; pass backend=... or run inside a model call."
             )
 
+        # leaf_model overrides the inherited orchestrator model when configured;
+        # None => inherit request.model (the documented default).
+        leaf_model = self._config.leaf_model if self._config.leaf_model is not None else request.model
         # Only override the leaf addendum when config supplies one; otherwise let
         # LangChainLeafBackend apply its LEAF_PROMPT_ADDENDUM default.
         kwargs: dict[str, Any] = {
-            "model": request.model,
+            "model": leaf_model,
             "tools": list(request.tools or []),
             "system_prompt": _system_message_text(request.system_message),
             "named_subagents": self._subagents,

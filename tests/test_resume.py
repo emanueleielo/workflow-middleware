@@ -223,3 +223,33 @@ class TestResume:
         )
         # thread-B has no prior checkpoint: its leaf 1 runs for real.
         assert backend.calls - calls_after_a == 1
+
+
+# ---------------------------------------------------------------------------
+# Checkpointer registry is bounded (no unbounded memory growth)
+# ---------------------------------------------------------------------------
+
+
+def test_checkpointer_registry_is_bounded() -> None:
+    """`_CHECKPOINTERS` must evict oldest entries past `_MAX_CHECKPOINTERS`.
+
+    A long-lived process with a unique thread_id per run would otherwise leak
+    one InMemorySaver forever. `_get_checkpointer` caps the registry.
+    """
+    saved = dict(executor._CHECKPOINTERS)
+    try:
+        executor._CHECKPOINTERS.clear()
+        n = executor._MAX_CHECKPOINTERS
+        for i in range(n + 50):
+            executor._get_checkpointer(f"thread-{i}")
+            assert len(executor._CHECKPOINTERS) <= n
+        # The oldest threads were evicted; the most recent ones remain.
+        assert f"thread-{n + 49}" in executor._CHECKPOINTERS
+        assert "thread-0" not in executor._CHECKPOINTERS
+        # Re-requesting an existing thread returns the SAME saver (resume works).
+        s1 = executor._get_checkpointer("thread-recent")
+        s2 = executor._get_checkpointer("thread-recent")
+        assert s1 is s2
+    finally:
+        executor._CHECKPOINTERS.clear()
+        executor._CHECKPOINTERS.update(saved)

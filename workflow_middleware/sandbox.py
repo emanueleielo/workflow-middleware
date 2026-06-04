@@ -89,12 +89,6 @@ if TYPE_CHECKING:
 
 T = TypeVar("T")
 
-# --- Phase 4 marker -------------------------------------------------------
-#: Whether real OS-level isolation is wired. Always ``False`` until the
-#: ``srt`` + IPC-bridge spike (WORKFLOW_MIDDLEWARE_PLAN.md Q2/Phase 4) lands.
-#: The executor reads nothing from this today; it documents the seam's status.
-SANDBOX_AVAILABLE: bool = False
-
 
 def run_in_sandbox(
     fn: Callable[[], T],
