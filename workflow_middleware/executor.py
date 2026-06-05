@@ -274,6 +274,14 @@ class SecurityError(ScriptError):
     """
 
 
+# Public (non-underscore) attribute names that are still escape vectors and
+# must be rejected by the AST guard. ``str.format`` / ``format_map`` resolve
+# ``{0.attr[key]}`` replacement fields with real attribute/item lookups at
+# runtime, so a format string can walk ``__func__.__globals__`` without a
+# single dunder *node* in the AST (e.g. leaking ``os.environ`` secrets).
+_FORBIDDEN_ATTRS: frozenset[str] = frozenset({"format", "format_map"})
+
+
 def _reject_introspection(script: str) -> None:
     """Reject scripts that reach for private/dunder attributes or dunder names.
 
@@ -317,6 +325,11 @@ def _reject_introspection(script: str) -> None:
                 f"workflow scripts (it is the classic sandbox-escape vector and "
                 f"lets a script mutate injected objects like `budget`). Use the "
                 f"injected primitives' public API instead."
+            )
+        if isinstance(node, ast.Attribute) and node.attr in _FORBIDDEN_ATTRS:
+            raise SecurityError(
+                f"attribute `.{node.attr}` is forbidden in workflow scripts (it "
+                f"can reach object internals indirectly). Use an f-string instead."
             )
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise SecurityError(

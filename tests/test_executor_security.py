@@ -216,6 +216,26 @@ class TestIntrospectionGuard:
         with pytest.raises(SecurityError):
             await _run(script)
 
+    @pytest.mark.parametrize(
+        "expr",
+        [
+            'x = "{0.__func__.__globals__[os].environ}".format(agent)',
+            'x = "{a.__func__}".format_map({"a": agent})',
+            'f = "{0}".format\nx = f(1)',
+        ],
+    )
+    async def test_str_format_attribute_traversal_rejected(self, expr: str) -> None:
+        # str.format resolves `{0.attr[key]}` fields with real attribute/item
+        # lookups at runtime, bypassing the AST dunder check (the dunders live
+        # inside a string literal). Unblocked, this leaked os.environ secrets.
+        script = _script(f"{expr}\nreturn x")
+        with pytest.raises(SecurityError):
+            await _run(script)
+
+    async def test_fstring_formatting_still_allowed(self) -> None:
+        script = _script('n = 3\nreturn f"{n} items"')
+        assert await _run(script) == "3 items"
+
     async def test_public_budget_api_is_allowed(self) -> None:
         # The public budget surface (no leading underscore) must still work.
         script = _script("t = budget.total\nr = budget.remaining()\ns = budget.spent()\nreturn s")
