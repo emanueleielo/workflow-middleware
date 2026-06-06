@@ -279,7 +279,38 @@ class SecurityError(ScriptError):
 # ``{0.attr[key]}`` replacement fields with real attribute/item lookups at
 # runtime, so a format string can walk ``__func__.__globals__`` without a
 # single dunder *node* in the AST (e.g. leaking ``os.environ`` secrets).
-_FORBIDDEN_ATTRS: frozenset[str] = frozenset({"format", "format_map"})
+#
+# The frame / code / traceback attributes of generators, coroutines, async
+# generators and tracebacks have no leading underscore, yet
+# ``gen.gi_frame.f_back.f_globals["__builtins__"]["__import__"]`` climbs out of
+# the script into a host module's real builtins (arbitrary code execution).
+_FORBIDDEN_ATTRS: frozenset[str] = frozenset(
+    {
+        "format",
+        "format_map",
+        # generator / coroutine / async-generator internals
+        "gi_frame",
+        "gi_code",
+        "gi_yieldfrom",
+        "cr_frame",
+        "cr_code",
+        "cr_await",
+        "cr_origin",
+        "ag_frame",
+        "ag_code",
+        "ag_await",
+        # frame objects
+        "f_back",
+        "f_globals",
+        "f_locals",
+        "f_builtins",
+        "f_code",
+        "f_trace",
+        # traceback objects
+        "tb_frame",
+        "tb_next",
+    }
+)
 
 
 def _reject_introspection(script: str) -> None:
@@ -329,7 +360,8 @@ def _reject_introspection(script: str) -> None:
         if isinstance(node, ast.Attribute) and node.attr in _FORBIDDEN_ATTRS:
             raise SecurityError(
                 f"attribute `.{node.attr}` is forbidden in workflow scripts (it "
-                f"can reach object internals indirectly). Use an f-string instead."
+                f"can reach interpreter internals and escape the guard; use "
+                f"f-strings for text formatting)."
             )
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise SecurityError(

@@ -232,6 +232,41 @@ class TestIntrospectionGuard:
         with pytest.raises(SecurityError):
             await _run(script)
 
+    async def test_generator_frame_walk_rejected(self) -> None:
+        # A running generator's frame links back to the caller chain, whose
+        # host-module f_globals hold the real __builtins__ (-> __import__).
+        body = (
+            "def g():\n"
+            "    yield holder[0].gi_frame.f_back\n"
+            "holder = [None]\n"
+            "holder[0] = g()\n"
+            "for f in holder[0]:\n"
+            "    break\n"
+            "while f is not None:\n"
+            "    b = f.f_globals.get('__builtins__')\n"
+            "    if isinstance(b, dict) and '__import__' in b:\n"
+            "        return b['__import__']('os').getcwd()\n"
+            "    f = f.f_back\n"
+            "return 'no-escape'"
+        )
+        with pytest.raises(SecurityError):
+            await _run(_script(body))
+
+    @pytest.mark.parametrize(
+        "expr",
+        [
+            "x = main().cr_frame",
+            "x = (i for i in []).gi_code",
+            "x = e.tb_frame",
+            "x = e.tb_next",
+            "x = fr.f_locals",
+            "x = fr.f_builtins",
+        ],
+    )
+    async def test_frame_and_code_attributes_rejected(self, expr: str) -> None:
+        with pytest.raises(SecurityError):
+            await _run(_script(f"{expr}\nreturn 1"))
+
     async def test_fstring_formatting_still_allowed(self) -> None:
         script = _script('n = 3\nreturn f"{n} items"')
         assert await _run(script) == "3 items"
