@@ -267,6 +267,21 @@ class TestIntrospectionGuard:
         with pytest.raises(SecurityError):
             await _run(_script(f"{expr}\nreturn 1"))
 
+    @pytest.mark.parametrize(
+        "pattern",
+        ["int(__class__=c)", "int(_x=c)", "int(gi_frame=c)", "int(real=0, __class__=c)"],
+    )
+    async def test_match_class_keyword_introspection_rejected(self, pattern: str) -> None:
+        # `case C(attr=x)` is a getattr in disguise; it reached `__class__`
+        # (and so on to `__traceback__` etc.) without any Attribute node.
+        body = f"c = None\nmatch 1:\n    case {pattern}:\n        pass\nreturn repr(c)"
+        with pytest.raises(SecurityError):
+            await _run(_script(body))
+
+    async def test_match_class_public_keyword_allowed(self) -> None:
+        body = "match 3:\n    case int(real=r):\n        return r\nreturn None"
+        assert await _run(_script(body)) == 3
+
     async def test_fstring_formatting_still_allowed(self) -> None:
         script = _script('n = 3\nreturn f"{n} items"')
         assert await _run(script) == "3 items"

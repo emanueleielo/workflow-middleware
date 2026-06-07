@@ -363,6 +363,15 @@ def _reject_introspection(script: str) -> None:
                 f"can reach interpreter internals and escape the guard; use "
                 f"f-strings for text formatting)."
             )
+        if isinstance(node, ast.MatchClass):
+            # ``case C(attr=x)`` performs a real ``getattr(subject, "attr")``,
+            # so keyword patterns are attribute access in disguise.
+            for attr in node.kwd_attrs:
+                if attr.startswith("_") or attr in _FORBIDDEN_ATTRS:
+                    raise SecurityError(
+                        f"class-pattern keyword `{attr}=` is forbidden in workflow "
+                        f"scripts (it is attribute access to object internals)."
+                    )
         if isinstance(node, ast.Name) and node.id.startswith("__"):
             raise SecurityError(
                 f"dunder name `{node.id}` is forbidden in workflow scripts "
