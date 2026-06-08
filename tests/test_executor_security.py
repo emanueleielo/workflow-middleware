@@ -22,7 +22,7 @@ from __future__ import annotations
 
 import pytest
 
-from workflow_middleware.config import WorkflowConfig
+from workflow_middleware.config import BudgetConfig, WorkflowConfig
 from workflow_middleware.executor import (
     MetaError,
     ScriptError,
@@ -285,6 +285,23 @@ class TestIntrospectionGuard:
     async def test_fstring_formatting_still_allowed(self) -> None:
         script = _script('n = 3\nreturn f"{n} items"')
         assert await _run(script) == "3 items"
+
+    @pytest.mark.parametrize(
+        "expr",
+        ["budget.spent = lambda: 0", "budget.remaining = lambda: 10**9", "budget.total = None"],
+    )
+    async def test_public_budget_methods_cannot_be_overridden(self, expr: str) -> None:
+        # Shadowing a public method on the instance used to report spent()==0
+        # and so defeat the token ceiling (and falsify the run summary).
+        with pytest.raises(ScriptError) as excinfo:
+            await run_workflow_script(
+                _script(f"{expr}\nfor i in range(5):\n    await agent('0123456789')\nreturn 1"),
+                args=None,
+                backend=FakeLeafBackend(),
+                config=WorkflowConfig(budget=BudgetConfig(total=15)),
+                thread_id="budget-override",
+            )
+        assert isinstance(excinfo.value.__cause__, AttributeError)
 
     async def test_public_budget_api_is_allowed(self) -> None:
         # The public budget surface (no leading underscore) must still work.

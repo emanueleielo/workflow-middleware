@@ -71,7 +71,14 @@ class Budget:
 
     Tracks tokens spent across all leaf agents in one run. When ``total`` is
     ``None`` the budget is unlimited and never raises.
+
+    ``__slots__`` makes the instance read-only from the script's point of
+    view: without it ``budget.spent = lambda: 0`` (a public, non-underscore
+    assignment the AST guard allows) would shadow the method on the instance
+    and silently disable the token ceiling.
     """
+
+    __slots__ = ("_spent", "_total")
 
     def __init__(self, total: int | None) -> None:
         self._total = total
