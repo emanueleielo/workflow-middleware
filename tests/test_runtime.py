@@ -436,6 +436,32 @@ class TestBudget:
         with pytest.raises(BudgetExceeded):
             await rt.agent("one")
 
+    async def test_exhausted_budget_refuses_further_spawns(self) -> None:
+        # Once spent >= total, later agent() calls must raise WITHOUT running
+        # (and paying for) another leaf, even if the script caught the error.
+        backend = _FixedTokenBackend(50)
+        rt = _make_runtime(backend=backend, config=WorkflowConfig(budget=BudgetConfig(total=50)))
+        with pytest.raises(BudgetExceeded):
+            await rt.agent("one")
+        for _ in range(3):
+            with pytest.raises(BudgetExceeded):
+                await rt.agent("again")
+        assert backend.calls == 1
+        assert rt.budget.spent() == 50
+
+    async def test_queued_parallel_calls_stop_once_budget_is_spent(self) -> None:
+        # With one slot, thunks queue behind the semaphore; once the budget is
+        # crossed the queued ones must not reach the backend.
+        backend = _FixedTokenBackend(40)
+        rt = _make_runtime(
+            backend=backend,
+            config=WorkflowConfig(max_concurrency=1, budget=BudgetConfig(total=60)),
+        )
+        results = await rt.parallel([(lambda i=i: rt.agent(f"p{i}")) for i in range(6)])
+        assert backend.calls == 2
+        assert results[0] == "[fixed] p0"
+        assert results[1:] == [None] * 5
+
     async def test_unlimited_budget_never_raises(self) -> None:
         rt = _make_runtime(
             backend=_FixedTokenBackend(10_000),

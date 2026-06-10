@@ -207,6 +207,11 @@ class Runtime:
         :meth:`pipeline` wrappers, NOT here -- a bare ``await agent(...)``
         propagates the exception.
         """
+        # An exhausted budget refuses new spawns up front, so a script that
+        # catches BudgetExceeded (or a parallel() that maps it to None) cannot
+        # keep paying for leaves past the ceiling.
+        self._check_budget()
+
         # Lifetime agent cap is checked before acquiring the semaphore so an
         # over-cap spawn fails fast without consuming a concurrency slot.
         if self._agents_spawned >= self._max_agents_total:
@@ -230,6 +235,9 @@ class Runtime:
         )
 
         async with self._semaphore:
+            # Re-check once a slot is free: calls queued behind the semaphore
+            # (e.g. a wide parallel()) may find the budget spent meanwhile.
+            self._check_budget()
             result: LeafResult = await self._leaf_runner(
                 prompt,
                 schema,
@@ -239,12 +247,7 @@ class Runtime:
 
         # Aggregate usage into the budget, then enforce the ceiling.
         self._budget._add(result.tokens)
-        total = self._budget.total
-        if total is not None and self._budget.spent() >= total:
-            raise BudgetExceeded(
-                f"token budget of {total} reached "
-                f"(spent {self._budget.spent()})"
-            )
+        self._check_budget()
 
         self._emit(
             {
@@ -344,6 +347,15 @@ class Runtime:
         }
 
     # --- private helpers ---
+
+    def _check_budget(self) -> None:
+        """Raise :class:`BudgetExceeded` if the token ceiling is already reached."""
+        total = self._budget.total
+        if total is not None and self._budget.spent() >= total:
+            raise BudgetExceeded(
+                f"token budget of {total} reached "
+                f"(spent {self._budget.spent()})"
+            )
 
     async def _guarded_thunk(
         self,
