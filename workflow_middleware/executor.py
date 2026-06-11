@@ -68,9 +68,11 @@ entrypoint: Any
 task: Any
 interrupt: Any
 Command: Any
+GraphBubbleUp: Any
 
 try:
     from langgraph.checkpoint.memory import InMemorySaver as _InMemorySaver
+    from langgraph.errors import GraphBubbleUp as _GraphBubbleUp
     from langgraph.func import entrypoint as _entrypoint
     from langgraph.func import task as _task
     from langgraph.types import Command as _Command
@@ -81,6 +83,7 @@ try:
     task = _task
     interrupt = _interrupt
     Command = _Command
+    GraphBubbleUp = _GraphBubbleUp
     RESUME_SUPPORTED = True
 except Exception as _import_error:  # pragma: no cover - fallback safety net
     # FALLBACK: the Functional API could not be imported. Degrade to a plain
@@ -90,6 +93,7 @@ except Exception as _import_error:  # pragma: no cover - fallback safety net
     task = None
     interrupt = None
     Command = None
+    GraphBubbleUp = None
     RESUME_SUPPORTED = False
     warnings.warn(
         "workflow_middleware.executor: LangGraph Functional API unavailable "
@@ -799,6 +803,12 @@ async def run_workflow_script(
     # pinned langgraph, so there is nothing to register here.)
     runtime = Runtime(backend=backend, args=args, config=config, event_sink=event_sink)
     runtime._leaf_runner = _build_leaf_runner(backend)
+    # parallel()/pipeline() map per-item failures to None, but an interrupt()
+    # (langgraph's pause signal) or a determinism violation must abort/pause
+    # the whole run instead of silently becoming a None slot.
+    runtime._propagate = (
+        (_ForbiddenCall, GraphBubbleUp) if RESUME_SUPPORTED else (_ForbiddenCall,)
+    )
 
     # 2. Compose exec globals: reduced builtins + determinism sentinels +
     #    the injected primitives bound to this runtime.

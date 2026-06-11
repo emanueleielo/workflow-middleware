@@ -190,7 +190,7 @@ The model's script sees **only** these. No imports, no filesystem, no `@task`/`@
 | `args` | `args` | The value passed verbatim to `run_workflow` (the orchestrator-supplied input). |
 | `budget` | `budget` | Token-ceiling handle: `budget.total`, `budget.spent()`, `budget.remaining()`. The `agent()` call whose usage brings `spent >= total` raises `BudgetExceeded`, and every later `agent()` raises it *before* spawning a leaf. `total=None` ⇒ unlimited. |
 
-Past the lifetime cap (`max_agents_total`, default 1000) `agent()` raises `AgentCapExceeded`. The **error→`None`** policy is applied by `parallel` / `pipeline` only — not by `agent` itself.
+Past the lifetime cap (`max_agents_total`, default 1000) `agent()` raises `AgentCapExceeded`. The **error→`None`** policy is applied by `parallel` / `pipeline` only — not by `agent` itself — and never to an `interrupt()` pause or a determinism-guard violation, which always propagate to the whole run.
 
 ---
 

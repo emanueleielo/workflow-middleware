@@ -150,6 +150,12 @@ class Runtime:
         # memoization seam stays isolated to executor.py.
         self._leaf_runner: Callable[..., Awaitable[LeafResult]] = self._default_leaf_runner
 
+        # Exception types that parallel()/pipeline() must NOT map to None.
+        # Set by the executor (it owns the langgraph imports): the engine's
+        # interrupt/bubble-up signal and the determinism-guard violation are
+        # control flow for the whole run, not a per-item failure.
+        self._propagate: tuple[type[BaseException], ...] = ()
+
     # --- leaf-runner seam (set by the executor) ---
 
     async def _default_leaf_runner(
@@ -364,6 +370,8 @@ class Runtime:
         """Run one ``parallel`` thunk, mapping any raise (incl. invocation) to None."""
         try:
             return await thunk()
+        except self._propagate:
+            raise
         except Exception:
             return None
 
@@ -388,5 +396,7 @@ class Runtime:
                     outcome = await outcome
                 prev = outcome
             return prev
+        except self._propagate:
+            raise
         except Exception:
             return None

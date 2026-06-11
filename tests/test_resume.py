@@ -342,3 +342,60 @@ class TestResumeStructured:
         title = r2.title if isinstance(r2, _Finding) else r2["title"]
         sev = r2.sev if isinstance(r2, _Finding) else r2["sev"]
         assert (title, sev) == ("alpha", 4)
+
+
+# ---------------------------------------------------------------------------
+# interrupt() inside parallel() / pipeline()
+# ---------------------------------------------------------------------------
+
+_SCRIPT_INTERRUPT_IN_PARALLEL = '''\
+meta = {"name": "interrupt-in-parallel", "description": "pause inside a parallel thunk"}
+
+async def main():
+    async def reviewer():
+        draft = await agent("draft")
+        approved = interrupt("approve the draft?")
+        return [draft, approved]
+    return await parallel([reviewer])
+'''
+
+_SCRIPT_INTERRUPT_IN_PIPELINE = '''\
+meta = {"name": "interrupt-in-pipeline", "description": "pause inside a pipeline stage"}
+
+async def main():
+    async def stage(prev, item, index):
+        draft = await agent(f"draft {item}")
+        approved = interrupt("approve?")
+        return [draft, approved]
+    return await pipeline(["x"], stage)
+'''
+
+
+class TestInterruptInsideCombinators:
+    """parallel()/pipeline() map per-item failures to None, but langgraph's
+    interrupt signal must still pause the run (it used to be swallowed, so the
+    run "completed" with a None slot and could never be resumed)."""
+
+    @pytest.mark.parametrize(
+        ("script", "thread_id"),
+        [
+            (_SCRIPT_INTERRUPT_IN_PARALLEL, "intr-parallel"),
+            (_SCRIPT_INTERRUPT_IN_PIPELINE, "intr-pipeline"),
+        ],
+    )
+    async def test_interrupt_pauses_and_resumes(self, script: str, thread_id: str) -> None:
+        backend = CountingFakeLeafBackend()
+        config = WorkflowConfig()
+
+        paused, _ = await run_workflow_script(
+            script, args=None, backend=backend, config=config, thread_id=thread_id
+        )
+        assert isinstance(paused, dict) and "__interrupt__" in paused
+        assert backend.calls == 1
+
+        resumed, _ = await run_workflow_script(
+            script, args=None, backend=backend, config=config, thread_id=thread_id
+        )
+        assert resumed == [["[leaf] " + backend.prompts[0], True]]
+        # The pre-interrupt leaf was replayed from the checkpoint, not re-run.
+        assert backend.calls == 1

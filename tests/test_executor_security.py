@@ -337,6 +337,19 @@ class TestForbiddenCalls:
         with pytest.raises((_ForbiddenCall, NameError, ScriptError)):
             await _run(script)
 
+    @pytest.mark.parametrize(
+        "body",
+        [
+            "async def t():\n    return time.time()\nreturn await parallel([t])",
+            "def s(prev, item, i):\n    return random.random()\nreturn await pipeline([1], s)",
+        ],
+    )
+    async def test_forbidden_call_not_swallowed_by_combinators(self, body: str) -> None:
+        # parallel()/pipeline() turn per-item errors into None; a determinism
+        # violation must still fail the run instead of becoming a None slot.
+        with pytest.raises(ScriptError, match="forbidden"):
+            await _run(_script(body))
+
     async def test_as_of_timestamp_passthrough_allowed(self) -> None:
         # A timestamp threaded through args is a pure literal value -- allowed.
         script = _script('return {"as_of": args["as_of"]}')
