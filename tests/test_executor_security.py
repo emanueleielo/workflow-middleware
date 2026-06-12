@@ -162,6 +162,17 @@ class TestReducedBuiltins:
         with pytest.raises((NameError, _ForbiddenCall, ScriptError, ImportError)):
             await _run(script)
 
+    @pytest.mark.parametrize(
+        "top_level",
+        ["import os", "x = 1 / 0", "t = time.time()", "y = undefined_name"],
+    )
+    async def test_module_level_failure_is_script_error(self, top_level: str) -> None:
+        # Statements outside main() run at exec time; their failures must
+        # surface as the documented ScriptError, not a raw ImportError etc.
+        script = _script("return 1").replace("\nasync def main", f"\n{top_level}\nasync def main", 1)
+        with pytest.raises(ScriptError):
+            await _run(script)
+
 
 # --- Dunder-traversal escape (the AST introspection guard) ----------------
 

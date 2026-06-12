@@ -829,10 +829,18 @@ async def run_workflow_script(
 
     # Route the compile+exec through the sandbox seam (today a no-op
     # passthrough; the future IPC-bridge boundary).
-    sandbox.run_in_sandbox(
-        lambda: exec(code, exec_globals),  # noqa: S102 - reduced builtins + sandbox seam
-        config=config.sandbox,
-    )
+    def _exec_body() -> None:
+        # Module-level statements run here (before main()); surface their
+        # failures (``import os`` -> ImportError, a top-level clock read,
+        # NameError, ...) as the documented ScriptError, not a raw exception.
+        try:
+            exec(code, exec_globals)  # noqa: S102 - reduced builtins + sandbox seam
+        except _ForbiddenCall as exc:
+            raise ScriptError(str(exc)) from exc
+        except Exception as exc:  # noqa: BLE001 - surface any script-level failure
+            raise ScriptError(f"workflow script body raised: {exc!r}") from exc
+
+    sandbox.run_in_sandbox(_exec_body, config=config.sandbox)
 
     # 3. Locate and validate async def main().
     main = _extract_main(exec_globals)
