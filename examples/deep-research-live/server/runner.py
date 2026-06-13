@@ -118,7 +118,7 @@ def adapt_event(ev: dict[str, Any]) -> list[dict[str, Any]]:
                 "text": text,
             }
         ]
-        if role == "synth":
+        if role == "synth" and not ev.get("error"):
             # The synth leaf's text IS the final report (full, untruncated).
             out.append(
                 {

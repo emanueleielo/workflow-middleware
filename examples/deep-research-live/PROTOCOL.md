@@ -145,7 +145,8 @@ does not break the run. Keep it offline (no keys).
 - `{"type":"phase","index":int,"title":str}`
 - `{"type":"log","message":str}`
 - `{"type":"agent_start","id":str,"label":str|None,"agent_type":str|None,"phase":str|None,"prompt":str}`
-- `{"type":"agent_end","id":str,"label":str|None,"phase":str|None,"tokens":int,"text":str,"structured":Any}`
+- `{"type":"agent_end","id":str,"label":str|None,"phase":str|None,"tokens":int,"text":str,"structured":Any,"error":str|None}`
+  (every `agent_start` is closed by exactly one `agent_end`; `error` is the `repr` of the exception when the leaf failed, else `null`)
 
 ### 2b. Wire events (server → browser, JSON over WebSocket)
 The server **adapter** (`runner.py`) shapes primitive events into these. It derives

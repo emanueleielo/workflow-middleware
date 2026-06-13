@@ -106,3 +106,49 @@ def test_broken_sink_never_breaks_the_run() -> None:
     result, summary = _run(_SCRIPT, _boom)
     assert result["n"] == 2
     assert summary["agents_spawned"] == 3
+
+
+class _FailingBackend:
+    """Raises for prompts containing "boom"; otherwise delegates to the fake."""
+
+    def __init__(self) -> None:
+        self._inner = FakeLeafBackend()
+
+    async def run(self, prompt: str, **kwargs: Any) -> Any:
+        if "boom" in prompt:
+            raise RuntimeError("leaf exploded")
+        return await self._inner.run(prompt, **kwargs)
+
+
+def test_failed_leaf_still_emits_matching_agent_end_with_error() -> None:
+    # A leaf that raises (network error, budget hit, ...) used to leave its
+    # agent_start unmatched, so a live view showed it running forever.
+    script = """
+meta = {"name": "evt_fail", "description": "one leaf fails"}
+
+async def main():
+    return await parallel([
+        (lambda: agent("ok", label="good")),
+        (lambda: agent("boom", label="bad")),
+    ])
+"""
+    events: list[dict[str, Any]] = []
+    result, _ = asyncio.run(
+        run_workflow_script(
+            script,
+            args=None,
+            backend=_FailingBackend(),
+            config=WorkflowConfig(),
+            thread_id="evt_fail_thread",
+            event_sink=events.append,
+        )
+    )
+    assert result == ["[leaf] ok", None]
+
+    starts = {e["id"]: e for e in events if e["type"] == "agent_start"}
+    ends = {e["id"]: e for e in events if e["type"] == "agent_end"}
+    assert set(starts) == set(ends)
+    by_label = {e["label"]: e for e in ends.values()}
+    assert by_label["good"]["error"] is None
+    assert "leaf exploded" in by_label["bad"]["error"]
+    assert by_label["bad"]["tokens"] == 0

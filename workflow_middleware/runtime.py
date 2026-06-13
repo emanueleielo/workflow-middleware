@@ -240,21 +240,37 @@ class Runtime:
             }
         )
 
-        async with self._semaphore:
-            # Re-check once a slot is free: calls queued behind the semaphore
-            # (e.g. a wide parallel()) may find the budget spent meanwhile.
-            self._check_budget()
-            result: LeafResult = await self._leaf_runner(
-                prompt,
-                schema,
-                agent_type,
-                label,
+        try:
+            async with self._semaphore:
+                # Re-check once a slot is free: calls queued behind the semaphore
+                # (e.g. a wide parallel()) may find the budget spent meanwhile.
+                self._check_budget()
+                result: LeafResult = await self._leaf_runner(
+                    prompt,
+                    schema,
+                    agent_type,
+                    label,
+                )
+        except BaseException as exc:
+            # Always close the agent_start with an agent_end so a live view
+            # never shows a leaf "running" forever after it failed.
+            self._emit(
+                {
+                    "type": "agent_end",
+                    "id": agent_id,
+                    "label": label,
+                    "phase": current_phase,
+                    "tokens": 0,
+                    "text": "",
+                    "structured": None,
+                    "error": repr(exc),
+                }
             )
+            raise
 
-        # Aggregate usage into the budget, then enforce the ceiling.
+        # Aggregate usage into the budget and report the leaf, then enforce
+        # the ceiling (the leaf did run, so observers see its real output).
         self._budget._add(result.tokens)
-        self._check_budget()
-
         self._emit(
             {
                 "type": "agent_end",
@@ -264,8 +280,10 @@ class Runtime:
                 "tokens": result.tokens,
                 "text": result.text,
                 "structured": result.structured,
+                "error": None,
             }
         )
+        self._check_budget()
 
         if schema is not None:
             return result.structured
