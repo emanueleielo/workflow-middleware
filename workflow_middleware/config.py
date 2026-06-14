@@ -21,6 +21,10 @@ class BudgetConfig:
     total: int | None = None
     """Lifetime token ceiling across all leaf agents in one run. None = unlimited."""
 
+    def __post_init__(self) -> None:
+        if self.total is not None and self.total < 0:
+            raise ValueError(f"BudgetConfig.total must be >= 0 or None, got {self.total!r}")
+
 
 @dataclass
 class SandboxConfig:
@@ -75,3 +79,13 @@ class WorkflowConfig:
             self.budget = BudgetConfig()
         if self.sandbox is None:
             self.sandbox = SandboxConfig()
+        # asyncio.Semaphore(0) would make every agent() call wait forever, and
+        # a negative value only fails later, deep inside the run.
+        if self.max_concurrency is not None and self.max_concurrency < 1:
+            raise ValueError(
+                f"WorkflowConfig.max_concurrency must be >= 1 or None, got {self.max_concurrency!r}"
+            )
+        if self.max_agents_total < 0:
+            raise ValueError(
+                f"WorkflowConfig.max_agents_total must be >= 0, got {self.max_agents_total!r}"
+            )
