@@ -10,7 +10,7 @@ Follows the standard subagent invoke / extract-final-message pattern:
 build an isolated child state ``{"messages": [HumanMessage(...)]}``, ``ainvoke``
 the runnable, read ``result["structured_response"]`` when a schema was passed,
 otherwise ``result["messages"][-1].text.rstrip()``, and sum
-``usage_metadata["total_tokens"]`` across the AI messages.
+``usage_metadata["output_tokens"]`` across the AI messages.
 """
 
 from __future__ import annotations
@@ -164,7 +164,7 @@ class LangChainLeafBackend:
     ``response_format=schema`` when a schema is given and reads
     ``result["structured_response"]``, extracts
     ``result["messages"][-1].text.rstrip()`` otherwise, and aggregates
-    ``usage_metadata["total_tokens"]``.
+    ``usage_metadata["output_tokens"]`` (see :func:`_aggregate_tokens`).
     """
 
     def __init__(
@@ -283,5 +283,10 @@ def _aggregate_tokens(messages: Iterable[AnyMessage]) -> int:
             continue
         usage = getattr(message, "usage_metadata", None)
         if usage and isinstance(usage, dict):
-            total += usage.get("output_tokens") or usage.get("total_tokens", 0)
+            # Key presence, not truthiness: a turn with output_tokens == 0 must
+            # count 0, not fall through to total_tokens (input + output).
+            if "output_tokens" in usage:
+                total += usage["output_tokens"] or 0
+            else:
+                total += usage.get("total_tokens", 0) or 0
     return total
