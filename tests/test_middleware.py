@@ -446,3 +446,38 @@ class TestStateEventWiring:
         assert out.startswith("Workflow failed:")
         assert mw.get_events() == []
         assert mw.get_total_runs() == 0
+
+
+# ---------------------------------------------------------------------------
+# Checkpoint isolation between middleware instances
+# ---------------------------------------------------------------------------
+
+
+_PAUSING_SCRIPT = '''\
+meta = {"name": "pausing", "description": "leaf, then pause"}
+
+async def main():
+    secret = await agent("tenant data")
+    interrupt("pause")
+    return secret
+'''
+
+
+class TestThreadIsolation:
+    def test_thread_ids_differ_across_instances_and_runs(self) -> None:
+        a = WorkflowMiddleware(backend=FakeLeafBackend())
+        b = WorkflowMiddleware(backend=FakeLeafBackend())
+        ids = {a._next_thread_id("s"), a._next_thread_id("s"), b._next_thread_id("s")}
+        assert len(ids) == 3
+
+    @pytest.mark.asyncio
+    async def test_other_instance_cannot_resume_a_paused_run(self) -> None:
+        # Two instances (think: two users' agents in one server) used to derive
+        # the same thread_id ("workflow_0_<hash>") for the same script, and the
+        # checkpointer registry is process-global: B would resume A's paused
+        # run and receive A's leaf output.
+        a = WorkflowMiddleware(backend=FakeLeafBackend(lambda p: "A-PRIVATE"))
+        b = WorkflowMiddleware(backend=FakeLeafBackend(lambda p: "B-OWN"))
+        await a._run(_PAUSING_SCRIPT, None, request=None)
+        out_b = await b._run(_PAUSING_SCRIPT, None, request=None)
+        assert "A-PRIVATE" not in out_b

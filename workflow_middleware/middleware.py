@@ -32,6 +32,7 @@ import hashlib
 import json
 import logging
 import threading
+import uuid
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING, Any
 
@@ -132,9 +133,13 @@ class WorkflowMiddleware(AgentMiddleware):
         # {agent_type: {model?, tools?, system_prompt?}} mapping the backend wants.
         self._subagents: dict[str, dict[str, Any]] | None = self._normalize_subagents(subagents)
 
-        # Per-run counter -> stable, deterministic thread_ids across runs.
+        # Per-run counter + a random per-instance id -> distinct thread_ids.
+        # The checkpointer registry in executor.py is process-global, so the
+        # instance id keeps two middleware instances (e.g. two users' agents
+        # in one server) from ever sharing -- or resuming -- a checkpoint.
         self._lock = threading.Lock()
         self._run_counter = 0
+        self._instance_id = uuid.uuid4().hex[:12]
 
         # Per-instance run accounting. LangChain 1.2.x ignores
         # ``Command(update={...})`` returned from middleware, so (like
@@ -267,17 +272,18 @@ class WorkflowMiddleware(AgentMiddleware):
         return LangChainLeafBackend(**kwargs)
 
     def _next_thread_id(self, script: str) -> str:
-        """Derive a stable, deterministic thread_id for a run.
+        """Derive a fresh checkpointer thread_id for one run.
 
-        Combines a per-middleware run counter with a hash of the script so the
-        same script resumes on the same thread while distinct runs get distinct
-        threads.
+        Combines a random per-instance id, a per-instance run counter and a
+        hash of the script, so every ``run_workflow`` call gets its own thread
+        and no two middleware instances can collide on the process-global
+        checkpointer registry.
         """
         with self._lock:
             idx = self._run_counter
             self._run_counter = idx + 1
         digest = hashlib.sha256(script.encode("utf-8")).hexdigest()[:12]
-        return f"workflow_{idx}_{digest}"
+        return f"workflow_{self._instance_id}_{idx}_{digest}"
 
     # --- run_workflow tool ---
 
