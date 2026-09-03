@@ -481,3 +481,54 @@ class TestThreadIsolation:
         await a._run(_PAUSING_SCRIPT, None, request=None)
         out_b = await b._run(_PAUSING_SCRIPT, None, request=None)
         assert "A-PRIVATE" not in out_b
+
+
+# ---------------------------------------------------------------------------
+# Leaf backend inherits the request of ITS OWN conversation
+# ---------------------------------------------------------------------------
+
+
+class TestPerThreadRequestCapture:
+    def test_backend_built_from_the_same_graph_threads_request(self) -> None:
+        from langchain_core.runnables import RunnableLambda
+
+        from workflow_middleware.leaves import LangChainLeafBackend
+
+        mw = WorkflowMiddleware(WorkflowConfig(inject_workflow_guidance=False))
+
+        def model_call(prompt: str):
+            req = _make_request(system_message=SystemMessage(content=prompt))
+            return RunnableLambda(lambda _: mw.wrap_model_call(req, _capture_system([])))
+
+        def resolve():
+            return RunnableLambda(lambda _: mw._resolve_backend(None))
+
+        # Interleaved conversations on one shared middleware instance.
+        model_call("prompt of user ONE").invoke(None, {"configurable": {"thread_id": "t1"}})
+        model_call("prompt of user TWO").invoke(None, {"configurable": {"thread_id": "t2"}})
+
+        b1 = resolve().invoke(None, {"configurable": {"thread_id": "t1"}})
+        b2 = resolve().invoke(None, {"configurable": {"thread_id": "t2"}})
+        assert isinstance(b1, LangChainLeafBackend) and isinstance(b2, LangChainLeafBackend)
+        assert b1._system_prompt == "prompt of user ONE"
+        assert b2._system_prompt == "prompt of user TWO"
+
+    def test_unknown_thread_has_no_request(self) -> None:
+        from langchain_core.runnables import RunnableLambda
+
+        mw = WorkflowMiddleware()
+        req = _make_request()
+        RunnableLambda(lambda _: mw.wrap_model_call(req, _capture_system([]))).invoke(
+            None, {"configurable": {"thread_id": "t1"}}
+        )
+        with pytest.raises(RuntimeError, match="no backend"):
+            RunnableLambda(lambda _: mw._resolve_backend(None)).invoke(
+                None, {"configurable": {"thread_id": "other"}}
+            )
+
+    def test_outside_a_graph_falls_back_to_last_request(self) -> None:
+        from workflow_middleware.leaves import LangChainLeafBackend
+
+        mw = WorkflowMiddleware()
+        mw.wrap_model_call(_make_request(), _capture_system([]))
+        assert isinstance(mw._resolve_backend(None), LangChainLeafBackend)

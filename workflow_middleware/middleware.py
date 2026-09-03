@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import asyncio
 import contextlib
+import contextvars
 import hashlib
 import json
 import logging
@@ -126,8 +127,12 @@ class WorkflowMiddleware(AgentMiddleware):
         # time so leaves inherit the orchestrator's model + tools. The most
         # recent request seen in wrap_model_call is captured so the tool — which
         # is invoked without the live ModelRequest — can build that backend.
+        # Captured PER LangGraph thread_id: one middleware instance is shared
+        # by every conversation of the agent graph, and a single "last request"
+        # slot let one conversation's leaves inherit another conversation's
+        # system prompt and tools. Bounded like the executor's checkpointers.
         self._backend: LeafBackend | None = backend
-        self._last_request: ModelRequest | None = None
+        self._last_requests: dict[Any, ModelRequest] = {}
 
         # Optional named-subagent roster (agent_type -> spec). Normalized to the
         # {agent_type: {model?, tools?, system_prompt?}} mapping the backend wants.
@@ -220,7 +225,7 @@ class WorkflowMiddleware(AgentMiddleware):
         handler: Callable[[ModelRequest], ModelResponse],
     ) -> ModelResponse:
         """Intercept each LLM call to append the opt-in workflow guidance."""
-        self._last_request = request
+        self._remember_request(request)
         request = self._inject_guidance(request)
         return handler(request)
 
@@ -230,11 +235,20 @@ class WorkflowMiddleware(AgentMiddleware):
         handler: Callable[[ModelRequest], Awaitable[ModelResponse]],
     ) -> ModelResponse:
         """Async mirror of :meth:`wrap_model_call`."""
-        self._last_request = request
+        self._remember_request(request)
         request = self._inject_guidance(request)
         return await handler(request)
 
     # --- Backend + thread-id resolution ---
+
+    def _remember_request(self, request: ModelRequest) -> None:
+        """Record ``request`` as the latest one for the current graph thread."""
+        key = _current_graph_thread()
+        with self._lock:
+            self._last_requests.pop(key, None)
+            self._last_requests[key] = request
+            while len(self._last_requests) > _MAX_TRACKED_REQUESTS:
+                self._last_requests.pop(next(iter(self._last_requests)))
 
     def _resolve_backend(self, request: ModelRequest | None) -> LeafBackend:
         """Return the leaf backend for a run.
@@ -249,7 +263,9 @@ class WorkflowMiddleware(AgentMiddleware):
         if self._backend is not None:
             return self._backend
 
-        request = request if request is not None else self._last_request
+        if request is None:
+            with self._lock:
+                request = self._last_requests.get(_current_graph_thread())
         if request is None:
             raise RuntimeError(
                 "WorkflowMiddleware has no backend and no request to build one "
@@ -325,9 +341,12 @@ class WorkflowMiddleware(AgentMiddleware):
 
             # A loop is already running here: offload to a worker thread that
             # owns its own loop so we never call asyncio.run() re-entrantly.
+            # Copy the context so the worker still sees the LangGraph run
+            # config (thread_id, callbacks) that ContextVars carry.
+            ctx = contextvars.copy_context()
             with ThreadPoolExecutor(max_workers=1) as pool:
                 future = pool.submit(
-                    lambda: asyncio.run(run_workflow_async(script, args))
+                    ctx.run, lambda: asyncio.run(run_workflow_async(script, args))
                 )
                 return future.result()
 
@@ -435,6 +454,26 @@ class WorkflowMiddleware(AgentMiddleware):
 # ---------------------------------------------------------------------------
 # Module-level helpers
 # ---------------------------------------------------------------------------
+
+
+# Upper bound on per-thread captured requests (oldest evicted first).
+_MAX_TRACKED_REQUESTS = 256
+
+
+def _current_graph_thread() -> Any:
+    """Return the LangGraph ``thread_id`` of the running graph, or ``None``.
+
+    ``None`` outside a runnable context (or when the graph was invoked without
+    a thread_id), which keeps the single-conversation behaviour unchanged.
+    """
+    try:
+        from langgraph.config import get_config
+
+        config = get_config()
+    except Exception:  # noqa: BLE001 - not inside a runnable context
+        return None
+    configurable = config.get("configurable") or {}
+    return configurable.get("thread_id")
 
 
 def _system_message_text(system_message: SystemMessage | None) -> str | None:
