@@ -532,3 +532,24 @@ class TestPerThreadRequestCapture:
         mw = WorkflowMiddleware()
         mw.wrap_model_call(_make_request(), _capture_system([]))
         assert isinstance(mw._resolve_backend(None), LangChainLeafBackend)
+
+
+# ---------------------------------------------------------------------------
+# Sync tool entry point
+# ---------------------------------------------------------------------------
+
+
+class TestSyncToolPath:
+    def test_sync_invoke_without_running_loop(self) -> None:
+        mw = WorkflowMiddleware(backend=FakeLeafBackend())
+        out = mw.tools[0].invoke({"script": _OFFLINE_SCRIPT})
+        assert json.loads(out) == {"results": ["[leaf] work on alpha", "[leaf] work on beta"]}
+        assert mw.get_total_runs() == 1
+
+    @pytest.mark.asyncio
+    async def test_sync_func_called_inside_running_loop(self) -> None:
+        # asyncio.run() is illegal here; the tool must offload to a worker
+        # thread with its own loop instead of raising RuntimeError.
+        mw = WorkflowMiddleware(backend=FakeLeafBackend())
+        out = mw.tools[0].func(script=_OFFLINE_SCRIPT, args={"k": 1})
+        assert json.loads(out)["results"][0] == "[leaf] work on alpha"
