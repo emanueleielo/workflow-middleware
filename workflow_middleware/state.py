@@ -24,7 +24,7 @@ class WorkflowEvent(TypedDict):
         kind: Event category, ``"run"`` for a completed run_workflow execution.
         detail: Human-readable label (the executed script's ``meta["name"]``).
         agents_spawned: Total leaf ``agent()`` calls made during the run.
-        tokens_spent: Aggregated ``usage_metadata`` total across all leaves.
+        tokens_spent: Aggregated leaf output tokens (``usage_metadata``) for the run.
         phases: Ordered list of ``phase(...)`` titles recorded by the run.
     """
 

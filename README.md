@@ -215,7 +215,7 @@ WorkflowConfig(
 
 ## Run & Event Tracking
 
-Every completed `run_workflow` execution is recorded on the middleware **instance** (keyed by thread, the same instance-level pattern `AdvisorMiddleware` uses — LangChain 1.2.x ignores `Command(update={...})` returned from middleware, so the run summary is stored host-side rather than in graph state). After each run, the middleware appends one [`WorkflowEvent`](workflow_middleware/state.py) — the executed script's `name`, the number of `agents_spawned`, the aggregated `tokens_spent`, the `thread_id`, and whether `main()` returned without raising (`ok`) — and bumps a lifetime run counter.
+Every successful `run_workflow` execution is recorded on the middleware **instance** (the same instance-level pattern `AdvisorMiddleware` uses — LangChain 1.2.x ignores `Command(update={...})` returned from middleware, so the run summary is stored host-side rather than in graph state). After each run that completes without raising, the middleware appends one [`WorkflowEvent`](workflow_middleware/state.py) — `kind` (`"run"`), `detail` (the executed script's `meta["name"]`), the number of `agents_spawned`, the aggregated `tokens_spent` (leaf output tokens), and the ordered `phases` — and bumps a lifetime run counter. Failed runs are returned to the model as `"Workflow failed: ..."` text and are **not** recorded.
 
 Read the history back off the instance you attached:
 
@@ -225,13 +225,13 @@ agent_graph = create_agent("claude-sonnet-4-5", tools=[...], middleware=[mw])
 
 agent_graph.invoke({"messages": [{"role": "user", "content": "Audit auth.py with a workflow."}]})
 
-for event in mw.get_events():        # list[WorkflowEvent] for the current thread
-    print(event["name"], event["agents_spawned"], event["tokens_spent"], event["ok"])
+for event in mw.get_events():        # list[WorkflowEvent], oldest first
+    print(event["detail"], event["agents_spawned"], event["tokens_spent"], event["phases"])
 
-print("workflows run this session:", mw.get_total_runs())
+print("workflows run on this instance:", mw.get_total_runs())
 ```
 
-`get_events(thread_id=None)` returns the events for a thread (defaulting to the current one); `get_total_runs(thread_id=None)` returns the lifetime count. `WorkflowEvent` and `WorkflowState` are exported from the package top level.
+`get_events()` and `get_total_runs()` take no arguments and cover **every** conversation that used this middleware instance (the history is not split per thread). `WorkflowEvent` and `WorkflowState` are exported from the package top level.
 
 ---
 
