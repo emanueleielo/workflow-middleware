@@ -28,18 +28,24 @@ classifiers = [
     "Typing :: Typed",
 ]
 dependencies = [
-    "langchain>=1.2",
-    "langchain-core>=0.3",
+    # Upper bounds cap the next major: the middleware hooks, create_agent and
+    # the content_blocks / .text message API are langchain 1.x surfaces.
+    "langchain>=1.2,<2",
+    # >=1.x, not 0.3: the code uses SystemMessage.content_blocks and the
+    # `.text` property, which do not exist (or are methods) on 0.3.
+    "langchain-core>=1.2,<2",
     # Upper-bounded: LeafResult (with a pydantic `structured`) crosses the
     # langgraph @task/@entrypoint checkpoint boundary; a major bump is the
     # likely place its msgpack serde turns the current deprecation into a hard
     # error. Tested on 1.x — cap the major so resume can't break silently.
     "langgraph>=1.0,<2",
-    "pydantic>=2",
+    # 2.9 is the oldest release verified with the rest of the stack (older
+    # pydantic breaks langsmith's model definitions at import time).
+    "pydantic>=2.9,<3",
 ]
 
 [project.optional-dependencies]
-anthropic = ["langchain-anthropic>=1.4"]
+anthropic = ["langchain-anthropic>=1.4,<2"]
 dev = [
     "pytest>=8",
     "pytest-asyncio>=0.24",
