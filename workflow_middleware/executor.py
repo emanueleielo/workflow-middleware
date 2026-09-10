@@ -35,6 +35,7 @@ Engine wiring (see WORKFLOW_MIDDLEWARE_PLAN.md D6 and the build blueprint §7):
 from __future__ import annotations
 
 import ast
+import threading
 import warnings
 from typing import TYPE_CHECKING, Any, NoReturn
 
@@ -112,28 +113,33 @@ except Exception as _import_error:  # pragma: no cover - fallback safety net
 #
 # BOUNDED to avoid an unbounded memory leak: a long-lived process with a unique
 # thread_id per run would otherwise accumulate one InMemorySaver forever. The
-# dict is insertion-ordered, so once it exceeds _MAX_CHECKPOINTERS we evict the
-# OLDEST entries (LRU-ish). Eviction only loses the ability to resume a very old
-# interrupted run -- recent runs (the only realistic resume targets) are kept.
+# registry is kept in least-recently-used order (a lookup moves the thread to
+# the end), so once it exceeds _MAX_CHECKPOINTERS we evict the least recently
+# used entries. Eviction only loses the ability to resume a long-untouched
+# interrupted run -- recently used runs (the realistic resume targets) are
+# kept. A lock guards it: the sync run_workflow tool may run workflows on
+# several OS threads at once.
 _CHECKPOINTERS: dict[str, Any] = {}
 _MAX_CHECKPOINTERS = 256
+_CHECKPOINTERS_LOCK = threading.Lock()
 
 
 def _get_checkpointer(thread_id: str) -> Any:
     """Return (creating if needed) the bounded per-thread checkpointer.
 
-    Evicts the oldest entries once the registry exceeds ``_MAX_CHECKPOINTERS``
-    so a process that runs forever with unique thread ids cannot leak memory.
+    Marks ``thread_id`` as most recently used and evicts the least recently
+    used entries once the registry exceeds ``_MAX_CHECKPOINTERS`` so a process
+    that runs forever with unique thread ids cannot leak memory.
     """
-    saver = _CHECKPOINTERS.get(thread_id)
-    if saver is not None:
+    with _CHECKPOINTERS_LOCK:
+        saver = _CHECKPOINTERS.pop(thread_id, None)
+        if saver is None:
+            while len(_CHECKPOINTERS) >= _MAX_CHECKPOINTERS:
+                # Drop the least recently used thread (front of the dict).
+                _CHECKPOINTERS.pop(next(iter(_CHECKPOINTERS)))
+            saver = InMemorySaver()
+        _CHECKPOINTERS[thread_id] = saver
         return saver
-    while len(_CHECKPOINTERS) >= _MAX_CHECKPOINTERS:
-        # Drop the oldest inserted thread (insertion-ordered dict).
-        _CHECKPOINTERS.pop(next(iter(_CHECKPOINTERS)))
-    saver = InMemorySaver()
-    _CHECKPOINTERS[thread_id] = saver
-    return saver
 
 
 # ---------------------------------------------------------------------------

@@ -256,6 +256,24 @@ def test_checkpointer_registry_is_bounded() -> None:
         executor._CHECKPOINTERS.update(saved)
 
 
+def test_checkpointer_registry_keeps_recently_used_threads() -> None:
+    """A thread touched again (e.g. resumed) is not evicted as "oldest"."""
+    saved = dict(executor._CHECKPOINTERS)
+    try:
+        executor._CHECKPOINTERS.clear()
+        n = executor._MAX_CHECKPOINTERS
+        paused = executor._get_checkpointer("paused-run")
+        for i in range(n + 10):
+            executor._get_checkpointer(f"thread-{i}")
+            # Keep re-touching the paused run, as repeated resumes would.
+            assert executor._get_checkpointer("paused-run") is paused
+        assert "paused-run" in executor._CHECKPOINTERS
+        assert len(executor._CHECKPOINTERS) <= n
+    finally:
+        executor._CHECKPOINTERS.clear()
+        executor._CHECKPOINTERS.update(saved)
+
+
 # ---------------------------------------------------------------------------
 # A structured (schema=) leaf survives the checkpoint round-trip on resume
 # ---------------------------------------------------------------------------
