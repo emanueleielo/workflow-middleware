@@ -14,11 +14,19 @@ The executor (`workflow_middleware/executor.py`) runs the script with:
   `input`, `globals`, `locals`, `vars`, `dir`, `getattr`, `setattr`, `type`,
   and similar are **removed** from the script's `__builtins__`.
 - **A static AST introspection guard** — the script is rejected before
-  execution if it references any **dunder attribute or name**
-  (`__class__`, `__bases__`, `__subclasses__`, `__globals__`, `__builtins__`,
-  `__import__`, …). This closes the classic
-  `().__class__.__bases__[0].__subclasses__()` and
-  `getattr(type(x), "__globals__")` breakout chains.
+  execution if it references any **underscore-prefixed attribute** or
+  **dunder name** (`__class__`, `__bases__`, `__subclasses__`, `__globals__`,
+  `__builtins__`, `__import__`, `budget._total`, …), including as a
+  `match` class-pattern keyword (`case int(__class__=c)`). It also rejects
+  the public attributes that reach interpreter internals indirectly:
+  `str.format` / `format_map` (whose `{0.__globals__[...]}` fields do runtime
+  attribute lookups) and the frame / code / traceback attributes
+  (`gi_frame`, `cr_frame`, `ag_frame`, `f_back`, `f_globals`, `tb_frame`, …)
+  that let a script climb the call stack to a host module's builtins. This
+  closes the classic `().__class__.__bases__[0].__subclasses__()`,
+  `getattr(type(x), "__globals__")` and generator-frame breakout chains.
+- **Read-only injected objects** — `budget` uses `__slots__`, so a script
+  cannot shadow `budget.spent` / `budget.remaining` to defeat the token cap.
 - **A determinism guard** — the clock, the RNG, and the no-arg
   `datetime`/`date` constructors are bound to sentinels that raise, so an
   *accidentally* nondeterministic script fails fast instead of breaking resume.
