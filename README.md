@@ -106,8 +106,9 @@ meta = {
 
 async def main():
     phase("Review")
+    log(f"reviewing {args['target']}")
     findings = await parallel([
-        (lambda d=d: agent(f"Review for {d}", label=d))
+        (lambda d=d: agent(f"Review {args['target']} for {d}", label=d))
         for d in ("correctness", "security", "perf")
     ])
     return {"findings": [f for f in findings if f]}
@@ -128,7 +129,12 @@ if __name__ == "__main__":
     asyncio.run(run())
 ```
 
-This exercises meta extraction, the `parallel` barrier, the error→`None` filter, and budget aggregation — and runs green with zero env vars.
+This exercises meta extraction, `args` / `phase` / `log`, the `parallel` barrier (with the usual filter for error→`None` slots), and token aggregation — and runs green with zero env vars, printing:
+
+```text
+result: {'findings': ['[leaf] Review auth.py for correctness', '[leaf] Review auth.py for security', '[leaf] Review auth.py for perf']}
+summary: {'agents_spawned': 3, 'tokens_spent': 80, 'phases': ['Review'], 'logs': ['reviewing auth.py']}
+```
 
 ### Real model — plug-and-play middleware
 
