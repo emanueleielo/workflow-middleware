@@ -290,7 +290,7 @@ The core. `async def run_research(question: str, settings, send) -> None` where
   (Leaves inherit model + `web_search` via the middleware's per-request backend.)
 - `fake` mode: `await run_workflow_script(CANNED_SCRIPT, args={"question": question},
   backend=ScriptedResearchBackend(), config=WorkflowConfig(max_concurrency=settings.max_parallel),
-  thread_id="demo_fake", event_sink=event_sink)`. (No middleware → emit a `script`
+  thread_id=f"demo_fake_{uuid4().hex}", event_sink=event_sink)`. (No middleware → emit a `script`
   wire event yourself with CANNED_SCRIPT so the drawer fills.)
 - When the workflow returns: drain remaining queue, emit `done` with the run summary
   (in fake mode `run_workflow_script` returns `(result, summary)`; in anthropic mode

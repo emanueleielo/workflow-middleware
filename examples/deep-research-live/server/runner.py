@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import asyncio
 import re
+import uuid
 from typing import TYPE_CHECKING, Any, Awaitable, Callable
 
 import workflow_middleware.executor as wf_executor
@@ -396,7 +397,9 @@ async def _run_fake(question: str, settings: Settings, send: Send) -> None:
             args={"question": question},
             backend=ScriptedResearchBackend(),
             config=WorkflowConfig(max_concurrency=settings.max_parallel),
-            thread_id="demo_fake",
+            # One thread per run: a fixed id would make every fake run in this
+            # long-lived server append to the same in-memory checkpoint forever.
+            thread_id=f"demo_fake_{uuid.uuid4().hex}",
             event_sink=event_sink,
         )
     finally:
