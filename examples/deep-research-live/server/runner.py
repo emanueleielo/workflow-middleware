@@ -261,7 +261,7 @@ async def _run_anthropic(question: str, settings: Settings, send: Send) -> None:
                 "type": "error",
                 "message": (
                     "ANTHROPIC_API_KEY is not set. Add it to "
-                    "demos/deep-research-live/.env (or switch DEEP_RESEARCH_MODE=fake "
+                    "examples/deep-research-live/.env (or switch DEEP_RESEARCH_MODE=fake "
                     "to run the offline demo)."
                 ),
             }

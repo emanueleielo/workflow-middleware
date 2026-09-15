@@ -19,7 +19,7 @@ from fastapi.staticfiles import StaticFiles
 from server.config import settings
 from server.runner import run_research
 
-# .../demos/deep-research-live/  (this file is .../server/app.py)
+# .../examples/deep-research-live/  (this file is .../server/app.py)
 _BASE_DIR = Path(__file__).resolve().parent.parent
 _STATIC_DIR = _BASE_DIR / "static"
 _INDEX_HTML = _STATIC_DIR / "index.html"

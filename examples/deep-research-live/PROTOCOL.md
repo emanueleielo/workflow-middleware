@@ -8,7 +8,7 @@ searches → the graph is drawn **live from real agent-spawn events** → a cite
 markdown report streams back. Everything in **English**. Tracing via **LangSmith**.
 
 Package lives at `../../workflow-middleware/` (importable as `workflow_middleware`).
-Demo app lives at `demos/deep-research-live/`.
+Demo app lives at `examples/deep-research-live/`.
 
 ---
 
@@ -187,14 +187,14 @@ Unknown/absent roles → the front-end treats them as `leaf` (graceful degradati
 
 ## 3. Backend app — owner: agent `backend`
 
-All files under `demos/deep-research-live/server/`. Python 3.13. Async throughout;
+All files under `examples/deep-research-live/server/`. Python 3.13. Async throughout;
 the orchestrator MUST be invoked with `await agent.ainvoke(...)` so the tool's async
 path runs in the WebSocket event loop (so `event_sink` → `queue.put_nowait` is safe).
 
 ### `server/__init__.py` — empty.
 
 ### `server/config.py`
-`load_dotenv()` (python-dotenv) from `demos/deep-research-live/.env`. Expose a
+`load_dotenv()` (python-dotenv) from `examples/deep-research-live/.env`. Expose a
 `Settings` object/dataclass read from env:
 - `mode` = `DEEP_RESEARCH_MODE` (default `anthropic`)
 - `model` = `DEEP_RESEARCH_MODEL` (default `claude-sonnet-4-6`)
@@ -313,7 +313,7 @@ send=ws.send_json)`. Add a `if __name__ == "__main__": uvicorn.run(...)` using
 
 ## 5. Scaffolding & docs — owner: agent `scaffold`
 
-Under `demos/deep-research-live/`:
+Under `examples/deep-research-live/`:
 - `requirements.txt` (or rely on the package's deps + extras). Pin:
   `fastapi`, `uvicorn[standard]`, `websockets`, `python-dotenv`, `ddgs`,
   `langchain`, `langgraph`, `langchain-anthropic`, and the local package via

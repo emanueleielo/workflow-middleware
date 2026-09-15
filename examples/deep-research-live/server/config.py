@@ -15,7 +15,7 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-# Load demos/deep-research-live/.env (this file lives in .../server/config.py,
+# Load examples/deep-research-live/.env (this file lives in .../server/config.py,
 # so the .env sits one directory up). Missing file => no-op (override=False).
 _ENV_PATH = Path(__file__).resolve().parent.parent / ".env"
 load_dotenv(_ENV_PATH)
