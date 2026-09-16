@@ -276,7 +276,7 @@
       done: "click any node to inspect what it knew",
       author: "The orchestrator is authoring the workflow…",
     };
-    const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+    const esc = (s) => String(s == null ? "" : s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
     /* =========================================================================
        LiveModel — builds the same view-model the design's sim produced, but
@@ -596,7 +596,7 @@
     // inline: **bold**, [n] citations, bare URLs — escaped
     function inline(s) {
       return String(s)
-        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+        .replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;")
         .replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>")
         .replace(/\bhttps?:\/\/[^\s<)]+/g, (u) => `<a href="${u}" target="_blank" rel="noopener">${u}</a>`)
         .replace(/(?:\[\s*\d+(?:\s*,\s*\d+)*\s*\])+/g, citeRun);
@@ -805,7 +805,7 @@
         "or":1,"not":1,"is":1,"None":1,"True":1,"False":1,"while":1,"try":1,
         "except":1,"finally":1,"pass":1,"break":1,"continue":1,"yield":1,
         "class":1,"raise":1,"global":1,"nonlocal":1,"del":1,"assert":1 };
-      function escAll(t){ return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;"); }
+      function escAll(t){ return t.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;").replace(/"/g,"&quot;").replace(/'/g,"&#39;"); }
       function span(cls,t){ return '<span class="'+cls+'">'+escAll(t)+'</span>'; }
       var out = "", i = 0, n = src.length, pre = /[fFrRbB]/;
       while (i < n) {
@@ -873,7 +873,7 @@
 
     /* ---- report overlay: markdown -> the design's editorial layout ---- */
     function reportHTML(md, title) {
-      function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;"); }
+      function esc(s) { return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;"); }
       function rinline(s) {
         s = esc(s);
         s = s.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
