@@ -36,10 +36,11 @@ if TYPE_CHECKING:
 
 @dataclass
 class LeafResult:
-    """Msgpack-safe result of one leaf ``agent()`` call.
+    """Result of one leaf ``agent()`` call.
 
-    Plain dataclass so it crosses the LangGraph ``@task`` boundary cleanly
-    (no live clients/locks): only ``text`` / ``structured`` / ``tokens``.
+    Plain dataclass with no live clients/locks: only ``text`` /
+    ``structured`` / ``tokens``. The executor converts it to builtins at the
+    LangGraph ``@task`` checkpoint boundary and rebuilds it host-side.
     """
 
     text: str
@@ -61,8 +62,8 @@ class LeafBackend(Protocol):
     """A pluggable engine that runs a single leaf agent.
 
     Implementations must be safe to call concurrently and must return a
-    :class:`LeafResult` (msgpack-safe) so the executor can wrap the call in a
-    ``@task`` for memoization / resume.
+    :class:`LeafResult` so the executor can wrap the call in a ``@task`` for
+    memoization / resume (it is stored as builtins in the checkpoint).
     """
 
     async def run(

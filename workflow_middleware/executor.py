@@ -634,18 +634,40 @@ def _extract_main(exec_globals: dict[str, Any]) -> Callable[[], Awaitable[Any]]:
 # ---------------------------------------------------------------------------
 
 
-# NOTE (msgpack / LeafResult serde): ``LeafResult`` is a plain ``@dataclass``
-# that crosses the ``@task`` return boundary, so the pinned langgraph emits an
-# "unregistered type" / "allowed_objects will change" deprecation warning when
-# it checkpoints one. There is NO supported public API on this langgraph version
-# to register an allowed msgpack type (the private ``_allowed_msgpack_modules``
-# registry assumed by an earlier draft does not exist on this release), so we do
-# NOT attempt to silence the warning here -- a silent no-op that claimed to
-# would be a lie. RISK: the warning is benign today (checkpoint/resume still
-# round-trips ``LeafResult`` correctly), but if a future langgraph turns the
-# deprecation into a hard error, resume of in-flight checkpoints could break;
-# revisit serialization (e.g. converting ``LeafResult`` to a dict at the @task
-# boundary) when upgrading langgraph.
+# NOTE (msgpack / LeafResult serde): only plain builtins cross the @task
+# return boundary. Returning the ``LeafResult`` dataclass (or a user's pydantic
+# ``schema`` instance inside it) makes langgraph's checkpoint serde log
+# "Deserializing unregistered type ..." on resume, and with
+# ``LANGGRAPH_STRICT_MSGPACK=true`` -- the announced future default -- such
+# types are BLOCKED, which broke every resume. So the task returns a dict of
+# builtins (:func:`_leaf_to_payload`) and the host rebuilds the LeafResult,
+# re-validating ``structured`` against the caller's pydantic ``schema``
+# (:func:`_payload_to_leaf`). User schemas are arbitrary classes, so
+# registering them in an allow-list is not an option.
+
+
+def _leaf_to_payload(result: LeafResult) -> dict[str, Any]:
+    """Convert a :class:`LeafResult` to checkpoint-safe builtins."""
+    structured = result.structured
+    model_dump = getattr(structured, "model_dump", None)
+    if callable(model_dump) and not isinstance(structured, type):
+        structured = model_dump(mode="json")
+    return {"text": result.text, "structured": structured, "tokens": result.tokens}
+
+
+def _payload_to_leaf(payload: Any, schema: Any | None) -> LeafResult:
+    """Rebuild a :class:`LeafResult`, re-validating against a pydantic ``schema``."""
+    if isinstance(payload, LeafResult):  # pragma: no cover - defensive
+        return payload
+    structured = payload.get("structured")
+    validate = getattr(schema, "model_validate", None)
+    if structured is not None and isinstance(schema, type) and callable(validate):
+        structured = validate(structured)
+    return LeafResult(
+        text=payload.get("text", ""),
+        structured=structured,
+        tokens=int(payload.get("tokens", 0) or 0),
+    )
 
 
 def _build_leaf_runner(
@@ -658,9 +680,10 @@ def _build_leaf_runner(
     checkpointed and replayed on resume. On the FALLBACK engine it is a plain
     coroutine (same signature), so re-enabling resume is a one-spot change.
 
-    Only msgpack-friendly values cross this boundary: the args are scalars and
-    the return is a :class:`LeafResult` dataclass. The live ``Semaphore`` and
-    backend client stay on the host-side ``Runtime`` and are never serialized.
+    Only msgpack-friendly values cross this boundary: the task returns a dict
+    of builtins (see :func:`_leaf_to_payload`) that is turned back into a
+    :class:`LeafResult` host-side. The live ``Semaphore`` and backend client
+    stay on the host-side ``Runtime`` and are never serialized.
 
     Args:
         backend: The leaf backend whose ``run`` performs the actual work.
@@ -676,14 +699,21 @@ def _build_leaf_runner(
             schema: Any | None,
             agent_type: str | None,
             label: str | None,
-        ) -> LeafResult:
-            return await backend.run(
+        ) -> dict[str, Any]:
+            result = await backend.run(
                 prompt, schema=schema, agent_type=agent_type, label=label
             )
+            return _leaf_to_payload(result)
 
-        leaf_task: Callable[
-            [str, Any | None, str | None, str | None], Awaitable[LeafResult]
-        ] = _leaf_task
+        async def leaf_task(
+            prompt: str,
+            schema: Any | None,
+            agent_type: str | None,
+            label: str | None,
+        ) -> LeafResult:
+            payload = await _leaf_task(prompt, schema, agent_type, label)
+            return _payload_to_leaf(payload, schema)
+
         return leaf_task
 
     # FALLBACK: plain coroutine, no checkpointing. TODO(resume): when the

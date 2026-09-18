@@ -417,3 +417,49 @@ class TestInterruptInsideCombinators:
         assert resumed == [["[leaf] " + backend.prompts[0], True]]
         # The pre-interrupt leaf was replayed from the checkpoint, not re-run.
         assert backend.calls == 1
+
+
+# ---------------------------------------------------------------------------
+# Checkpoints hold only builtins (strict-msgpack safe)
+# ---------------------------------------------------------------------------
+
+
+class TestCheckpointPayloadIsBuiltinOnly:
+    """langgraph refuses unregistered types in checkpoints under
+    LANGGRAPH_STRICT_MSGPACK=true (the announced future default). LeafResult
+    and user pydantic schemas used to cross the @task boundary, so every
+    resume broke in strict mode."""
+
+    async def test_resume_works_with_strict_msgpack(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from langgraph.checkpoint.memory import InMemorySaver
+        from langgraph.checkpoint.serde.jsonplus import JsonPlusSerializer
+
+        try:  # allowed_msgpack_modules=None == strict: only safe builtin types
+            JsonPlusSerializer(allowed_msgpack_modules=None)
+        except TypeError:
+            pytest.skip("this langgraph has no msgpack allow-list (no strict mode)")
+        monkeypatch.setattr(
+            executor,
+            "InMemorySaver",
+            lambda: InMemorySaver(serde=JsonPlusSerializer(allowed_msgpack_modules=None)),
+        )
+        backend = _StructuredBackend()
+        script = (
+            'meta = {"name": "strict", "description": "structured leaf then pause"}\n'
+            "async def main():\n"
+            '    f = await agent("classify", schema=args["schema"])\n'
+            '    interrupt("pause")\n'
+            '    return {"title": f.title, "sev": f.sev, "is_model": isinstance(f, args["schema"])}\n'
+        )
+        for _ in range(2):
+            result, _ = await run_workflow_script(
+                script,
+                args={"schema": _Finding},
+                backend=backend,
+                config=WorkflowConfig(),
+                thread_id="strict-msgpack-1",
+            )
+        # Replayed from the checkpoint (not re-run) and rehydrated host-side
+        # into the caller's pydantic model.
+        assert backend.calls == 1
+        assert result == {"title": "alpha", "sev": 4, "is_model": True}

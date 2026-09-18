@@ -279,7 +279,7 @@ print("workflows run on this instance:", mw.get_total_runs())
 - **`FakeLeafBackend`** — deterministic, offline, no keys. Echoes a stable transform of the prompt and, when `schema` is a pydantic model, fills required fields with deterministic placeholders so structured paths run offline. Used by the examples and tests.
 - **`LangChainLeafBackend`** — the real one. Builds a leaf via `create_agent` that **inherits** the orchestrator's tools and model, appends `LEAF_PROMPT_ADDENDUM` to the inherited system prompt, passes `response_format=schema` when given (reading `result["structured_response"]`), extracts `result["messages"][-1].text` otherwise, and aggregates `usage_metadata` for the budget. Optional named subagents map `agent_type` → a spec that inherits omitted keys.
 
-`LeafResult` is a plain `@dataclass` (`text`, `structured`, `tokens`) — msgpack-safe, so it can cross the `@task` checkpoint boundary.
+`LeafResult` is a plain `@dataclass` (`text`, `structured`, `tokens`). At the `@task` checkpoint boundary the executor stores it as plain builtins (a pydantic `structured` is dumped to JSON-compatible data) and rebuilds it host-side, re-validating `structured` against the caller's `schema` — so checkpoints contain no custom types and resume also works under `LANGGRAPH_STRICT_MSGPACK=true`.
 
 ---
 
